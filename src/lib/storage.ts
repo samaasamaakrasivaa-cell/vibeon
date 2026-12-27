@@ -25,6 +25,15 @@ export async function saveFile(buf: Buffer, mime: string, directory?: string) {
   return key;
 }
 
+export async function hasStoredRecording(lessonId: string, url: string) {
+  const prefix = "/api/class/" + lessonId + "/recording/";
+  const file = url.slice(prefix.length);
+  if (!/^[\w-]{1,60}$/.test(lessonId) || !url.startsWith(prefix) ||
+      !/^[\w-]{24}\.(webm|ogg|mp4|wav)$/.test(file)) return false;
+  const info = await stat(path.join(ROOT, "private/class-recordings", lessonId, file)).catch(() => null);
+  return !!info?.isFile() && info.size > 0;
+}
+
 export async function readStored(key: string) {
   const full = path.resolve(ROOT, key);
   if (!full.startsWith(ROOT + path.sep)) return null; // защита от ../

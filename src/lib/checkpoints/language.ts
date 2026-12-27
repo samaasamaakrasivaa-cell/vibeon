@@ -1,3 +1,4 @@
+import { master, contentScore, masterQuality, type MasterTask } from "./master";
 import type { Category, Edit, Prompts, Scrubbed } from "../ai/check-core";
 import { annotationRevision, surfaceEditCategory, type ResponseEdit } from "../placement/ai-feedback";
 import { classify, normalize, repeatKey } from "../ege-error-regulation";
@@ -48,7 +49,7 @@ const coverage = z.object({
   })).min(1).max(16),
 });
 
-export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number };
+export type CheckpointTaskReview = z.infer<typeof coverage> & MasterTask & { max: number; score: number };
 export function missingCoaching(task: CheckpointTaskReview) {
   return !task.nextStep?.trim() || task.requirements.some(row => !row.tip?.trim() || !row.example?.trim());
 }
@@ -155,7 +156,7 @@ export function checkpointAnnotations(edits: Edit[], text = "", speech = false,
   return draft;
 }
 
-export function checkpointTaskReview(raw: unknown, prompt: string, answer: string, requestedMax?: number): CheckpointTaskReview | null {
+export function checkpointTaskReview(raw: unknown, prompt: string, answer: string, requestedMax?: number, profile?: typeof master, savedWeights?: number[]): CheckpointTaskReview | null {
   const parsed = coverage.safeParse(raw);
   if (!parsed.success) return null;
   const { requirements } = parsed.data;
@@ -167,7 +168,12 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
         (row.status !== "missing" && !row.evidence) || (row.evidence && !hasQuote(answer, row.evidence))) return null;
     seen.add(key);
   }
-  const weights = requirements.map(row => Math.round(row.max * 100));
+  const weights = savedWeights ?? requirements.map(row => Math.round(row.max * 100));
+  if (profile === master) {
+    const { score, requirements: rows } = contentScore(requirements, weights);
+    if (rows.some(r => !r.max)) return null;
+    return { ...parsed.data, profile, weights, max:20, score, requirements:rows };
+  }
   const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
   const max = requestedMax === undefined ? weightTotal : Math.round(requestedMax * 100);
   if (!Number.isSafeInteger(max) || max <= 0 || max > 100000) return null;
@@ -195,7 +201,10 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
     ...(parsed.data.nextStep ? { nextStep: parsed.data.nextStep } : {}), requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
 }
 
+const half = z.number().min(0).max(5).multipleOf(0.5);
 const grammarPolicy = z.object({
+  quality: z.object({ organisation: half.optional(), pronunciation: half.optional(), offTopic:z.boolean().optional(),
+    opportunities: z.record(z.string().regex(/^\d+$/),z.number().int().min(1).max(100000)).optional() }).optional(),
   rate: z.union([z.literal(0), z.literal(2), z.literal(5), z.literal(10)]),
   decisions: z.record(z.string().regex(/^\d+$/), z.enum(["count", "covered", "repeat", "ignore", "typo"])),
   groups: z.record(z.string().regex(/^\d+$/), z.number().int().nonnegative()).optional(),
@@ -263,17 +272,25 @@ export function visibleCheckpointEdit(edit: CheckpointEdit, source: string, spee
 }
 
 export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, draft: CheckpointEdit[], source: string, policy = defaultGrammar, speech = false) {
-  const seen = new Set<string>();
+  // Canonical representative for identical corrections. A teacher edit takes
+  // precedence, followed by a stable category order, independent of array order.
+  const preferred = new Map<string, number>();
+  const identity = (e:CheckpointEdit) => JSON.stringify([e.part, e.start, e.end, e.corrected]);
+  const rank = (e:CheckpointEdit) => [e.teacher ? 0 : 1, weighted.findIndex(c=>c===e.category), e.topic ?? "", e.original].join("|");
+  draft.forEach((edit,index)=>{
+    if (!weighted.some(c => c===edit.category) || edit.kind !== "error" || !visibleCheckpointEdit(edit,source,speech)) return;
+    const key=identity(edit), old=preferred.get(key);
+    if (old===undefined || rank(edit)<rank(draft[old])) preferred.set(key,index);
+  });
   const entries = draft.flatMap((edit, index) => {
     const category = weighted.find(c => c === edit.category);
     if (!category || edit.kind !== "error" || !visibleCheckpointEdit(edit, source, speech)) return [];
-    const key = JSON.stringify([edit.part, edit.start, edit.end, edit.corrected]);
-    if (seen.has(key)) return [];
-    seen.add(key);
+    if (preferred.get(identity(edit)) !== index) return [];
     const overlap = task.requirements.find(row => possibleOverlap(row, edit, source));
-    const decision = policy.decisions[index] ?? (edit.typo ? "typo" : overlap ? undefined : "count");
+    const advisory = task.profile === master && (category === "spelling" || category === "punctuation");
+    const decision = policy.decisions[index] ?? (edit.typo ? "typo" : advisory ? "ignore" : overlap ? undefined : "count");
     const rule = languageRule(edit, category, index, source);
-    const variable = category === "grammar" || category === "vocabulary";
+    const variable = task.profile !== master && (category === "grammar" || category === "vocabulary");
     const gross = variable && (policy.gross?.[index] ?? rule.gross);
     const weight = category === "grammar" ? policy.rate : category === "vocabulary" ? 5 :
       category === "collocation" ? 2.5 : category === "spelling" ? 1 : 0.5;
@@ -304,6 +321,15 @@ export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, dr
     entry.rate = leader.rate;
   }
   const unresolved = invalidGroup || entries.some(entry => entry.rate > 0 && !entry.decision);
+  if (task.profile === master) {
+    const {score,exact} = contentScore(task.requirements,task.weights!);
+    const result = masterQuality(entries, policy.quality ?? {}, speech, score);
+    const qualityTenths = Math.round(result.assessment.earned*10);
+    const fraction = result.assessment.offTopic ? {numerator:0,denominator:1} :
+      {numerator:10*exact.numerator + qualityTenths*exact.denominator,denominator:10*exact.denominator};
+    return { ...result, exact:fraction, entries, invalidGroup,
+      unresolved: invalidGroup || (result.assessment.offTopic ? exact.numerator>0 : unresolved || result.unresolved) };
+  }
   const cents = Math.round(task.score * 100);
   const max = Math.round(task.max * 100);
   let count = 0, rate = 0, deducted = 0;
@@ -316,7 +342,7 @@ export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, dr
     entry.deduction = (next - deducted) / 100;
     deducted = next;
   }
-  return { entries, count, unresolved, invalidGroup, capped: rate > 20 || Math.round(max * rate / 100) > cents,
+  return { assessment:undefined, groups:undefined, entries, count, unresolved, invalidGroup, capped: rate > 20 || Math.round(max * rate / 100) > cents,
     deduction: deducted / 100, score: (cents - deducted) / 100 };
 }
 
@@ -329,10 +355,10 @@ export function revisedCheckpointReview(language: CheckpointLanguage, raw: unkno
       parsed.data.requirements.length !== saved.requirements.length) return;
   for (const [index, row] of parsed.data.requirements.entries()) {
     const previous = saved.requirements[index];
-    if (row.max !== previous.max || (row.status === "partial" && !(row.deduction > 0 && row.deduction < row.max))) return;
+    if (saved.profile !== master && (row.max !== previous.max || (row.status === "partial" && !(row.deduction > 0 && row.deduction < row.max)))) return;
     row.grammarTarget = row.instruction === previous.instruction ? previous.grammarTarget : undefined;
   }
-  const taskReview = checkpointTaskReview(parsed.data, prompt, source, saved.max);
+  const taskReview = checkpointTaskReview(parsed.data, prompt, source, saved.max, saved.profile, saved.weights);
   if (!taskReview) return;
   // Never take a summary from a client edit. Only task evidence and the assessment
   // behind it can invalidate the saved summary; language weights are independent.

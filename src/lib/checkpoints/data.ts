@@ -10,6 +10,9 @@ import type { CheckpointLanguage } from "./language";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
 export type Snapshot = import("./revisions").RevisionData & { publicationVersion?: string; publishedFeedback?: Record<string, PublishedFeedback>; definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
+  keyHistory?: {at:string;key:string;teacherId:string;previous:Definition;version?:string;scores?:ReturnType<typeof summary>}[];
+  pastResults?: {version:string; supersededAt:string; teacherId:string; scores:ReturnType<typeof summary>;
+    marks?:Marks;feedback?:Record<string,PublishedFeedback>;verdict?:CheckpointVerdict}[];
   language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings; times?: CheckpointTimes; verdict?: CheckpointVerdict; multiMode?: MultipleChoiceScoringMode };
 export type Progress = { cursor: number; answers: Answers };
 
@@ -41,6 +44,8 @@ export function checkpointAssignmentState(status: string, started: boolean): "as
 }
 
 function scoreRate(value: unknown) {
+  const split = (value as {split?: import("./master").SplitResult} | null)?.split;
+  if (split) return split.percent == null ? undefined : split.percent / 100;
   const { correct, total } = (value ?? {}) as { correct?: unknown; total?: unknown };
   if (typeof correct !== "number" || typeof total !== "number" || !Number.isFinite(correct) ||
       !Number.isFinite(total) || total <= 0 || correct < 0 || correct > total) return undefined;
@@ -79,13 +84,13 @@ export async function teacherCheckpointAssignments(teacherId: string) {
   }));
 }
 
-export function summary(result: { correct: number; total: number; topics: { topic: string; correct: number; total: number }[] }) {
-  return { correct: result.correct, total: result.total, topics: result.topics };
+export function summary(result: { split?: import("./master").SplitResult; correct: number; total: number; topics: { topic: string; correct: number; total: number }[] }) {
+  return { correct: result.correct, total: result.total, topics: result.topics, ...(result.split && {split:result.split}) };
 }
 
 // Only material already visible in the published answer review belongs in Progress.
 export function publishedCheckpointAnswer(id: string, source: ReturnType<typeof checkpointResult>["rows"][number], feedback?: PublishedFeedback) {
-  const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
+  const { key: _key, first: _first, automatic: _automatic, automaticScore:_automaticScore, multiScores: _multiScores, recording, ...row } = source;
   return { ...row, teacherRejected: checkpointTeacherRejected(source), explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
     feedback: studentFeedback(feedback), audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined };
 }
@@ -100,7 +105,7 @@ export async function confirmedCheckpointTopics(studentId: string) {
     const data = snapshot(row.results);
     if (!data?.scores) return [];
     const result = checkpointResult(data.definition, progress(row.answers).answers, data.marks, data.multiMode);
-    return [{ id: row.id, at: row.takenAt, topic: data.topic, correct: data.scores.correct, total: data.scores.total,
+    return [{ id: row.id, at: row.takenAt, topic: data.topic, correct: data.scores.split?.percent ?? data.scores.correct, total: data.scores.split?.percent != null ? 100 : data.scores.total,
       topics: checkpointQuestionTopics(result.rows),
       mistakes: checkpointMistakes(result.rows).map(({ row: answer, number }) => ({
         number, row: publishedCheckpointAnswer(row.id, answer, data.publishedFeedback?.[answer.id]),

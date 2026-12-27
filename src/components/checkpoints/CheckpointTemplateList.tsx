@@ -9,7 +9,7 @@ import { matchesCheckpointTemplate } from "@/lib/checkpoints/definition";
 import { CheckpointBuilder, type Template } from "./CheckpointBuilder";
 import { CheckpointAssignmentDialog, type AssignmentChoice } from "./CheckpointAssignmentDialog";
 
-export function CheckpointTemplateList({ templates, recipients }: { templates: Template[]; recipients: AssignmentChoice[] }) {
+export function CheckpointTemplateList({ master, templates, recipients }: { master?: boolean; templates: Template[]; recipients: AssignmentChoice[] }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [assigning, setAssigning] = useState<Template>();
@@ -48,7 +48,7 @@ export function CheckpointTemplateList({ templates, recipients }: { templates: T
     <div id="new-checkpoint" hidden={!creating}>
       <section className="flex min-w-0 flex-col gap-3" aria-labelledby="new-checkpoint-title">
         <h3 id="new-checkpoint-title" className="m-0">Новый срез</h3>
-        <CheckpointBuilder />
+        <CheckpointBuilder master={master} />
       </section>
     </div>
     {confirmation && <p className="alert ok m-0" role="status">{confirmation}</p>}

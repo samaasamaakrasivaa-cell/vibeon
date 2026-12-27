@@ -1,10 +1,12 @@
+import { passed, type SplitResult } from "./master";
 import { checkpointRecommendation } from "./definition";
 import type { CheckpointAnswer } from "@/components/checkpoints/CheckpointAnswerCard";
 
 export const checkpointVerdicts = ["passed", "retake"] as const;
 export type CheckpointVerdict = typeof checkpointVerdicts[number];
 
-export function checkpointOutcome(points: number, max: number, threshold: number | null, manual?: CheckpointVerdict) {
+export function checkpointOutcome(points: number, max: number, threshold: number | null, manual?: CheckpointVerdict, split?: SplitResult) {
+  if (split && threshold !== null) return passed(split, threshold);
   return threshold === null ? manual ?? null : checkpointRecommendation(points, max, threshold);
 }
 
@@ -47,9 +49,10 @@ export function checkpointReportStats(rows: CheckpointAnswer[]) {
   };
 }
 
-export function checkpointPercent(points: number, max: number, format: Intl.NumberFormat, passPercent?: number | null) {
+export function checkpointPercent(points: number, max: number, format: Intl.NumberFormat, passPercent?: number | null, split?: SplitResult) {
+  if (split && split.percent == null) return "—";
   if (max <= 0) return "—";
-  const percent = 100 * Math.round(points * 100) / Math.round(max * 100);
+  const percent = split?.percent ?? 100 * Math.round(points * 100) / Math.round(max * 100);
   const rounded = Math.round(percent * 100) / 100;
   if ((rounded === 100 || rounded === passPercent) && percent < rounded) return `<${format.format(rounded)}%`;
   return `${format.format(rounded)}%`;

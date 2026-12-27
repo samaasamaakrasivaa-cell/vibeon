@@ -428,7 +428,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
         </fieldset>
       )}
       {speaking && speaking4 && <Speaking4Condition key={JSON.stringify([lessonId, taskId, speechPreparation?.recording])} recordingUrl={speechPreparation?.recording} lessonId={lessonId} taskId={taskId}
-        mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && confirmed && !comparing ? {
+        mode={speechPreparation?.recording ? "audio" : "typed"} disabled={!!busy || saved==="saving"} language={cur && work && confirmed && !comparing ? {
           text:cur.text,reviewId:cur.id,marks:audioLanguageMarks(work),
         }:undefined}/>}
     </div>

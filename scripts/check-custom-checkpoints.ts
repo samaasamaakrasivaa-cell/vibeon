@@ -834,3 +834,6 @@ assert.equal(checkpointTeacherRejected({ automatic: true, right: false, type: "g
 assert.equal(checkpointTeacherRejected({ automatic: true, right: false, type: "test-multi" }), false);
 assert.equal(checkpointTeacherRejected({ automatic: false, right: false, type: "mark" }), false);
 assert.equal(checkpointTeacherRejected({ automatic: false, right: true, type: "gap" }), false);
+
+// Run the versioned profile alongside legacy checkpoint fixtures in CI.
+import "./check-master-assessment";

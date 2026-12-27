@@ -1,5 +1,6 @@
 "use client";
 
+import { contentScore, type Quality } from "@/lib/checkpoints/master";
 import { useState } from "react";
 import { RequirementTip } from "./RequirementTip";
 import { useT } from "@/lib/i18n/client";
@@ -19,13 +20,24 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
   const [change, setChange] = useState<ReviewChange>();
   const [open, setOpen] = useState<number>();
   const { task, policy } = change ?? saved;
-  const { score, deduction, entries, unresolved, count, capped, invalidGroup } = checkpointRecommendationBreakdown(task, edits, source, policy, speech);
+  const { score, deduction, entries, unresolved, count, capped, invalidGroup, assessment, groups: clusters } = checkpointRecommendationBreakdown(task, edits, source, policy, speech);
   const invalid = invalidGroup || task.requirements.some(row => !row.instruction.trim() || !row.explanation.trim() ||
     (row.status !== "missing" && !row.evidence.trim()) ||
-    (row.status === "partial" && !(row.deduction > 0 && row.deduction < row.max && Number(row.deduction.toFixed(2)) === row.deduction)));
+    (!assessment && row.status === "partial" && !(row.deduction > 0 && row.deduction < row.max && Number(row.deduction.toFixed(2)) === row.deduction)));
   function update(value?: ReviewChange) {
     setChange(value);
     onDirty(Boolean(value));
+  }
+  function quality(patch:Partial<Quality>) {
+    update({task,policy:{...policy,quality:{...policy.quality,...patch}}});
+  }
+  function scale(field:"organisation"|"pronunciation",label:string) {
+    return <fieldset disabled={busy} className="grid gap-1">
+      <legend>{label} · {policy.quality?.[field] ?? "—"} / 5</legend>
+      <div className="flex flex-wrap gap-1">{Array.from({ length:11 },(_,i)=>i/2).map(n=>
+        <button key={n} type="button" className={"btn sm "+(policy.quality?.[field]===n?"primary":"secondary")}
+          aria-pressed={policy.quality?.[field]===n} onClick={()=>quality({[field]:n})}>{format(n)}</button>)}</div>
+    </fieldset>;
   }
   function choose(index: number, value: string) {
     const groups = { ...policy.groups };
@@ -36,7 +48,7 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
     if (link || value === "count") groups[index] = link ? Number(value.slice(5)) : index;
     else delete groups[index];
     const decision = (link ? "count" : value) as GrammarPolicy["decisions"][number];
-    update({ task, policy: { ...policy, groups, decisions: { ...policy.decisions, [index]: decision } } });
+    update({ task, policy: { ...policy, quality: policy.quality && {...policy.quality,opportunities:{}}, groups, decisions: { ...policy.decisions, [index]: decision } } });
   }
   function edit(index: number, patch: Partial<Requirement>) {
     const requirements = task.requirements.map((row, i) => {
@@ -55,7 +67,8 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
         if (entry.overlap === task.requirements[index] && decisions[entry.index] === "covered") delete decisions[entry.index];
       }
     }
-    update({ task: { ...task, requirements, score: (Math.round(task.max * 100) - removed) / 100 }, policy: { ...policy, decisions } });
+    const values = task.weights ? contentScore(requirements,task.weights) : { requirements, score:(Math.round(task.max * 100) - removed)/100 };
+    update({ task: { ...task, requirements:values.requirements, score:values.score }, policy: { ...policy, decisions } });
   }
   const labels = { met: text("Выполнено", "Met"), partial: text("Частично", "Partial"), missing: text("Упущено", "Missing") };
   return <>
@@ -78,7 +91,7 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
               {labels[status]}
             </button>)}
           </div>
-          {row.status === "partial" && <label className="field">{text("Снять баллов", "Deduct points")}
+          {!assessment && row.status === "partial" && <label className="field">{text("Снять баллов", "Deduct points")}
             <input className="input" type="number" step="0.01" min="0.01" max={(row.max - 0.01).toFixed(2)}
               defaultValue={row.deduction || ""} onChange={event => edit(i, { deduction: Number(event.target.value) })} />
           </label>}
@@ -117,14 +130,25 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
     <div className="grid gap-3 min-w-0 rounded-xl p-3 bg-[var(--surface2)]">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <strong>{text("Выполнение задания", "Task fulfillment")}</strong>
-        <b>{format(task.score)} / {format(task.max)}</b>
+        <b>{format(task.score)} / {format(assessment ? 10 : task.max)}</b>
       </div>
-      <div className="flex flex-wrap justify-between items-center gap-2">
+      {assessment ? <>
+        <strong>{text("Качество ответа", "Response quality")} · {unresolved ? "—" : format(assessment.earned)} / 10</strong>
+        <label><input type="checkbox" disabled={busy || (task.score>0 && !assessment.offTopic)} checked={!!assessment.offTopic} onChange={e=>quality({offTopic:e.target.checked})}/> {text("Подтверждаю, что ответ полностью вне темы · итог 0/20", "Confirmed unrelated response · 0/20")}</label>
+        {!assessment.offTopic && <>
+          {task.score === 0 && <strong>{text("Основная цель задания не достигнута. Качество оценивается отдельно.", "Task not fulfilled. Quality still counts.")}</strong>}
+          <span>{text("Грамматика","Grammar")} · {format(assessment.grammar)}/5 · {text("Лексика","Vocabulary")} · {format(assessment.vocabulary)}/5</span>
+          <small>{text("Оценки из 5. Вклад грамматики и лексики в итог — по ","Out of 5. Grammar and vocabulary each contribute up to ")}{assessment.weight}{text(" балла, остальных критериев — по 2."," points, other criteria up to 2 each.")}</small>
+          {scale("organisation",speech?text("Беглость и связность","Fluency and coherence"):text("Организация и связность","Organisation and coherence"))}
+          {speech && scale("pronunciation",text("Произношение по записи","Pronunciation from recording"))}
+          <small>{text("Групп ошибок","Error groups")} · {count}. {text("Одно правило −0,5 из 5. Три и более ошибки в половине или более случаев −1 за всю группу. Орфография и пунктуация отдельно балл не снижают.","One rule costs 0.5 out of 5, or 1 for at least 3 errors in at least half the opportunities. No separate spelling or punctuation penalty.")}</small>
+        </>}
+      </> : <div className="flex flex-wrap justify-between items-center gap-2">
         <strong>{text("Языковое оформление", "Language")} · {text("учтено", "counted")} {count}</strong>
         <b>{deduction > 0 ? "−" : ""}{format(deduction)}</b>
-      </div>
+      </div>}
       {entries.length > 0 ? <>
-        <details className="small">
+        {!assessment && <><details className="small">
           <summary>{text("Как считаются вычеты", "How deductions work")}</summary>
           <p>{text("Лексика — 5% за грубую ошибку и 2,5% за негрубую. Сочетаемость — 2,5%.", "Vocabulary costs 5% for a major error and 2.5% for a minor one. Collocation costs 2.5%.")}
             {" "}{speech ? text("Орфография и пунктуация в записи не оцениваются.", "Spelling and punctuation are excluded for speech.")
@@ -137,8 +161,9 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
             </select>
           </label>
         </details>
-        <p className="muted small m-0">{text("Вычет до 20% максимума. Повтор учитывается один раз. Сверьте предложенные группы и тяжесть ошибок.", "Capped at 20%. Repeats count once. Check the groups and severity.")}</p>
+        <p className="muted small m-0">{text("Вычет до 20% максимума. Повтор учитывается один раз. Сверьте предложенные группы и тяжесть ошибок.", "Capped at 20%. Repeats count once. Check the groups and severity.")}</p></>}
         {entries.map(({ index, edit, category, decision, overlap, variable, gross, repeatOf, rate, deduction, rule, severity, basis }) => {
+          const cluster = clusters?.find(g=>g.index===index);
           const linked = entries.filter(e => e.index < index && e.category === category && e.decision === "count" && e.repeatOf === undefined);
           const title = languageLabels[category][lang === "ru" ? 0 : 1];
           return <div key={index} className="grid gap-2 min-w-0 p-3 rounded-xl bg-[var(--surface)]">
@@ -147,6 +172,15 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
               <b className="small">{deduction > 0 ? "−" + format(deduction) : text("Без вычета", "No deduction")}</b>
             </div>
             <span>{edit.original} → <b>{edit.corrected}</b></span>
+            {cluster && <div>
+              <span>{text("Проявлений","Occurrences")} · {cluster.occurrences}{cluster.systematic ? text(" · систематическая"," · systematic") : ""}</span>
+              {cluster.occurrences >= 3 && <label className="field">{text("Всего случаев применения правила, включая верные","All opportunities, including correct uses")}
+                <input type="number" className="input" min={cluster.occurrences} max={100000} disabled={busy}
+                  value={policy.quality?.opportunities?.[index] ?? ""}
+                  onChange={e=>quality({opportunities:{...policy.quality?.opportunities,[index]:e.target.value ? Number(e.target.value) : undefined}} as Quality)}/>
+                {cluster.uncertain && <small>{text("Сверьте число случаев. Вычет за группу от 0,5 до 1 из 5.","Verify opportunities. Group deduction ranges from 0.5 to 1 out of 5.")}</small>}
+              </label>}
+            </div>}
             {rule && <span className="small muted">{rule}</span>}
             {variable && repeatOf === undefined && decision === "count" && <div className="small">
               <strong>{policy.gross?.[index] !== undefined ? text("Выбор преподавателя", "Teacher override") :
@@ -170,7 +204,7 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
                   <option value="ignore">{text("Без вычета", "No deduction")}</option>
                 </select>
               </label>
-              {decision === "count" && repeatOf === undefined && (variable ? <label className="field min-w-0">
+              {!assessment && decision === "count" && repeatOf === undefined && (variable ? <label className="field min-w-0">
                 {text("Тяжесть", "Severity")}
                 <select className="input" disabled={busy} value={gross ? "major" : "minor"}
                   onChange={event => update({ task, policy: { ...policy, gross: { ...policy.gross, [index]: event.target.value === "major" } } })}>
@@ -181,11 +215,11 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
             </div>
           </div>;
         })}
-        {capped && <span className="small muted">{text("Достигнут предел вычета за язык или исчерпаны баллы за выполнение.", "Language cap or available points reached.")}</span>}
+        {!assessment && capped && <span className="small muted">{text("Достигнут предел вычета за язык или исчерпаны баллы за выполнение.", "Language cap or available points reached.")}</span>}
       </> : <p className="small muted m-0">{text("Нет подтверждённых ошибок для вычета.", "No confirmed errors to deduct.")}</p>}
       <div className="flex flex-wrap gap-3 items-center justify-between" aria-live="polite">
         {invalid ? <span role="alert">{text("Заполните требования, цитаты и комментарии. Частичный вычет должен быть больше нуля и меньше максимума.", "Complete the fields and enter a deduction between zero and the maximum.")}</span>
-          : unresolved ? <span role="status">{text("Уточните, какие ошибки уже учтены в задании.", "Resolve possible double deductions first.")}</span>
+          : unresolved ? <span role="status">{assessment ? text("Укажите оценки качества и проверьте повторы и пересечения с требованиями.", "Complete quality marks and verify repeats and overlaps.") : text("Уточните, какие ошибки уже учтены в задании.", "Resolve possible double deductions first.")}</span>
           : <strong>{text("Рекомендованный балл", "Recommended score")} · {format(score)} / {format(task.max)}</strong>}
         {change ? <div className="flex flex-wrap gap-2">
           <button type="button" className="btn sm primary" disabled={busy || invalid} onClick={() => onSave(change)}>{text("Сохранить правки", "Save changes")}</button>

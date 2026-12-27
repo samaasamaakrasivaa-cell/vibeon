@@ -20,7 +20,7 @@ export type TestOverview = {
   dueDate?: string | null;
   level?: string | null;
   skills?: { skill: RSkill; value: string }[];
-  score?: { points: number; total: number; threshold: number | null };
+  score?: { points: number; total: number; threshold: number | null; split?: import("./master").SplitResult };
   percent?: number;
   outcome?: ReturnType<typeof checkpointOutcome>;
   interim?: string;
@@ -96,8 +96,8 @@ function checkpointOverviewResult(data: NonNullable<ReturnType<typeof snapshot>>
       !Number.isFinite(result.correct) || result.correct < 0 || result.correct > result.total) return {};
   const threshold = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
   return {
-    score: { points: result.correct, total: result.total, threshold },
-    outcome: checkpointOutcome(result.correct, result.total, threshold, data.verdict),
+    score: { points: result.correct, total: result.total, threshold, ...(result.split && {split:result.split}) },
+    outcome: checkpointOutcome(result.correct, result.total, threshold, data.verdict, result.split),
   };
 }
 

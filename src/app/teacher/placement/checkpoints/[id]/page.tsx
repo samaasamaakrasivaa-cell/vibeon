@@ -1,3 +1,4 @@
+import { historyAttempt } from "@/lib/checkpoints/revisions";
 import { reviewState } from "@/lib/checkpoints/revisions";
 import { checkpointPassPercent, formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import Link from "next/link";
@@ -54,7 +55,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
     {!pending && <CheckpointReview key={id + (data.publicationVersion ?? "") + (data.revisionVersion ?? "")}
       revisionVersion={data.revisionVersion} initialDraft={data.revisionDraft} hasInterim={!!data.interim}
       revisions={Object.fromEntries(Object.entries(data.revisions ?? {}).map(([key, history]) =>
-        [key, history.map(({ id, phase, initiator, message, feedback, answer, mark }) => ({ id, phase, initiator, message, feedback, answer, mark }))]))} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, working.answers, working.marks, data.multiMode)}
+        [key, history.map(r => r.phase === "published" ? historyAttempt(r) : r).map(({ id, phase, mode, initiator, message, feedback, answer, mark }) => ({ id, phase, mode, initiator, message, feedback, answer, mark }))]))} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, working.answers, working.marks, data.multiMode)}
       meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}`,
         gender: checkpoint.student.gender || guessGender(checkpoint.student.name), verdict: data.verdict,
         submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,

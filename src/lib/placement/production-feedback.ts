@@ -7,6 +7,7 @@ import { speakingCriterionText, speakingSummary } from "./speaking-comment";
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
 export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[];
   recognition?: { quote: string; confidence: number }[][];
+  excludedEvidence?: { question: number; original: string }[];
   languageEvidence?: { question: number; category?: string; original: string; corrected: string }[];
 };
 type FeedbackInput = WritingFeedbackInput | SpeakingFeedbackInput;
@@ -68,6 +69,7 @@ export function speakingInput(input: SpeakingFeedbackInput) {
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", instructions: input.task,
     criteria: inputCriteria(input),
+    ...(input.excludedEvidence?.length ? { excludedEvidence: input.excludedEvidence } : {}),
     ...(input.languageEvidence ? { languageEvidence: input.languageEvidence } : {}),
     questions: input.points.map((question, i) => ({
       number: i + 1, question, transcript: input.answers[i] ?? "", passages: passages[i] ?? [],
@@ -181,10 +183,53 @@ export function compareProductionReview(input: FeedbackInput, initial: Productio
   };
 }
 
+// Only source-bound examples survive a withdrawal. Unanchored model prose can
+// repeat a verdict even when the visible correction has already been removed.
+function respectWithdrawals(input: SpeakingFeedbackInput, draft: ProductionDraft, edits: ResponseEdit[]) {
+  const removed = edits.filter(e => e.decision === "dismissed");
+  if (!removed.length) return draft;
+  const passages = new Map<string, { part: number; offset: number; text: string }>();
+  answerPassages(input.answers).forEach((group, part) => {
+    let cursor = 0;
+    for (const { id, text } of group) {
+      const offset = input.answers[part].indexOf(text, cursor);
+      passages.set(id, { part, offset, text });
+      cursor = offset + text.length;
+    }
+  });
+  const safe = ({ source, quote }: Example) => {
+    const p = passages.get(source);
+    if (!p || p.offset < 0 || !quote || !p.text.includes(quote)) return false;
+    return !removed.some(e => {
+      if (p.part !== e.part) return false;
+      // ASR masking may have shifted the original offsets. Do not guess.
+      if (input.answers[p.part].slice(e.start, e.end) !== e.original) return true;
+      for (let i = p.text.indexOf(quote); i >= 0; i = p.text.indexOf(quote, i + 1)) {
+        const start = p.offset + i;
+        if (start < e.end && start + quote.length > e.start) return true;
+      }
+      return false;
+    });
+  };
+  const criteria = Object.fromEntries(Object.entries(draft.criteria).map(([id, row]) => {
+    const growth = row.growth.filter(safe);
+    const affected = growth.length !== row.growth.length || removed.some(e => e.criterion === id);
+    const unsupported = affected && row.mark < 5 && !growth.length &&
+      !edits.some(e => e.criterion === id && e.decision !== "dismissed" && e.kind === "error");
+    return [id, { ...row, growth, strengths: row.strengths.filter(safe),
+      teacher: "", recommendations: [], needsExample: row.needsExample || unsupported }];
+  }));
+  return { ...draft, criteria, coverage: draft.coverage.map((row, i) =>
+    removed.some(e => e.part === i) ? { status: row.status, reason: "" } : row) };
+}
+
 export function formatProductionFeedback(input: FeedbackInput, draft: ProductionDraft, earlier?: { edits: ResponseEdit[]; unplaced: number }) {
   if (input.kind === "writing") draft = standardizeWritingDraft(input, draft);
   const en = input.lang === "en";
   const speaking = input.kind === "speaking";
+  const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary,
+    ...(earlier ?? parsePlacementEdits(draft.edits, input)) };
+  if (input.kind === "speaking") draft = respectWithdrawals(input, draft, score.edits ?? []);
   const focus = speaking ? "discourse" : "content";
   const status = {
     full: en ? "covered" : "раскрыто", partial: en ? "partly covered" : "частично раскрыто",
@@ -214,8 +259,6 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       ...examples.map(({ quote, comment }) => `«${quote}»\n${comment}`),
     ].join("\n");
   });
-  const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary,
-    ...(earlier ?? parsePlacementEdits(draft.edits, input)) };
   const teacher = assessedCriteria(input).map(({ id, en: nameEn, name }) => {
     const result = draft.criteria[id];
     score.scores[id] = result.mark;

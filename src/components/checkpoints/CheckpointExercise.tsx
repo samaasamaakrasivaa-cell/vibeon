@@ -142,9 +142,9 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, pr
           return <fieldset key={item.id} className="min-w-0 flex flex-col gap-1.5">
             <legend className="mb-1"><Num i={index} o={{}} /></legend>
             {item.options.map((option, i) => <TaskChoiceOption key={option} text={option} index={i}
-              name={`${group}-${index}`} multi checked={selected.includes(i)}
+              name={`${group}-${index}`} multi={card.choiceMode !== "one"} checked={selected.includes(i)}
               showKey={!!previewKeys} right={previewKeys?.[item.id]?.includes(option)} onChange={() => {
-                const next = selected.includes(i) ? selected.filter(value => value !== i) : [...selected, i];
+                const next = card.choiceMode === "one" ? [i] : selected.includes(i) ? selected.filter(value => value !== i) : [...selected, i];
                 set(item.id, next.length ? JSON.stringify(next) : "");
               }} />)}
           </fieldset>;

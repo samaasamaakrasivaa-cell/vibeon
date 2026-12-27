@@ -120,3 +120,32 @@ assert.throws(() => SPECS.plspeaking.parse(JSON.stringify({ ...output, criteria:
   /Missing concrete next step/u);
 
 console.log("Placement Speaking stages: partial sources, repeated quotes, ASR masking, separate detailed rubric, revision and example validation OK");
+
+// A second model can repeat a dismissed diagnosis without returning another edit.
+const team = "The team have already agreed on the next step.";
+const removed = { part:0,start:0,end:13,original:"The team have",corrected:"The team has",criterion:"grammar",
+  explanation:"PRIVATE_REJECTION",category:"grammar",kind:"error",decision:"dismissed" } as const;
+const safeEvidence = rubricSpeakingEvidence([team,team],[removed]);
+const b2 = {...rubric, level:"B2", points:["Decision?","Next?"], answers:safeEvidence.readable,
+  languageEvidence:safeEvidence.examples, excludedEvidence:safeEvidence.excluded};
+const payload = SPECS.plspeaking.user(b2)[0].text;
+assert.match(payload,/excludedEvidence/);
+assert.doesNotMatch(payload,/PRIVATE_REJECTION|The team has/);
+const reason = "The singular subject team requires has, not have.";
+const adverse = { ...row, teacher:reason, recommendations:[{problem:reason,action:reason,example:"The team has."}],
+  growth:[{source:"A1S1",quote:team,comment:reason}] };
+const checked = SPECS.plspeaking.parse(JSON.stringify({...output,coverage:[{status:'partial',reason},output.coverage[2]],
+  criteria:{grammar:adverse, vocabulary:row, discourse:row}}),b2);
+const clean = formatProductionFeedback(b2,checked,{edits:[removed],unplaced:0});
+assert.equal(clean.score.scores.grammar,4);
+assert(clean.score.needsExamples?.includes("grammar"));
+assert(!JSON.stringify([clean.score.why,clean.score.summary,clean.teacherNote]).includes(reason));
+const other = {source:"A2S1",quote:team,comment:"SECOND_QUESTION"};
+const independent = {...checked,criteria:{...checked.criteria,grammar:{...checked.criteria.grammar,
+  growth:[...checked.criteria.grammar.growth,other]}}};
+const filtered = formatProductionFeedback(b2,independent,{edits:[removed],unplaced:0});
+assert(filtered.score.why.grammar.includes(other.comment));
+assert(!filtered.score.why.grammar.includes(reason));
+assert(!filtered.score.needsExamples?.includes("grammar"));
+assert.equal(checked.criteria.grammar.growth[0].comment,reason);
+console.log("PASS: ignored evidence cannot reappear in rubric or private explanation, independent source retained.");
