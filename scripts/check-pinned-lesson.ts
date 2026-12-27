@@ -88,7 +88,7 @@ assert.equal(learnerRoomEvent("note", { who: "teacher" }, "a"), true);
 assert.equal(learnerRoomEvent("notepoint", { sid: null }, "a"), true);
 assert.equal(learnerRoomEvent("classPosition", { sid: "a" }, "a"), false);
 assert.equal(learnerRoomEvent("presence", {}, "a"), true);
-const command = navigationTime({ spotlight: { at: 500 }, classNavigation: { at: 900 } });
+const command = navigationTime({ spotlight: { at: 500 }, classNavigation: { at: 900, tab: "lesson", rubricId: "r1", templateId: "lesson-a" } });
 assert.equal(command, 900);
 assert.equal(expiredRoomCommand(command, 60_900), false);
 assert.equal(expiredRoomCommand(command, 60_901), true);
