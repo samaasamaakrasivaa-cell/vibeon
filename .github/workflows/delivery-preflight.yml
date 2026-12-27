@@ -79,6 +79,7 @@ jobs:
           bash -n deploy/pt02-placementedit-check.sh
           python3 scripts/test-release-preflight.py
           python3 scripts/test-observe-compose.py
+          python3 -B scripts/test-observe-vibeon-storage.py
       - name: Exercise Docker metadata parsing on isolated fixtures
         env:
           CD01_REAL_DOCKER: '1'
@@ -218,6 +219,26 @@ jobs:
           if margin < 2 * 1024 ** 3:
               print("::warning::VibeOn has less than 2 GiB above the backup and recovery floor. Check issue #67.")
           PY_CAPACITY
+            # Explicit manual observation only. The fixed script reads VibeOn metadata,
+            # rechecks the verified backup and emits aggregate history counts. No cleanup.
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$STORAGE_OBSERVATION" == true ]]; then
+              if ! audit=$(ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 -I -B -' < scripts/observe-vibeon-storage.py 2>/dev/null); then
+                echo 'Detailed VibeOn storage audit unavailable; do not remove anything.' >&2
+                exit 1
+              fi
+              STORAGE_AUDIT="$audit" python3 - <<'PY_STORAGE_AUDIT'
+          import json, os, re
+          report = json.loads(os.environ["STORAGE_AUDIT"])
+          if report.get("status") != "read_only" or not report.get("persistent_volumes_confirmed") or not report.get("latest_backup_checksum_and_toc_ok"):
+              raise SystemExit("storage audit unavailable")
+          if not re.fullmatch(r"[0-9a-f]{40}", report["revision"]):
+              raise SystemExit("unexpected revision")
+          for item in report["images"]:
+              if not re.fullmatch(r"sha256:[0-9a-f]{64}", item["id"]):
+                  raise SystemExit("unexpected image ID")
+          print(json.dumps(report, sort_keys=True, separators=(",", ":")))
+          PY_STORAGE_AUDIT
+            fi
             if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
               if ! observation=$(python3 -I -B scripts/observe-compose.py "$DELIVERY_SSH_DIR/config"); then
                 echo '::error::Scheduled Compose verification unavailable.'
