@@ -26,6 +26,31 @@ class StorageAuditTest(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(a.eligible_reason(d,revision,tags,digests,labels,containers,protected,history),expected)
 
+    def test_individual_failures_do_not_nominate_for_cleanup(self):
+        d, s = "sha256:"+"a"*64, "b"*40
+        tag = "vibeon-retained:sha256-"+"a"*64
+        metadata = (d,[tag],[],{"org.opencontainers.image.revision":s,"io.vibeon.recipe-revision":"c"*40})
+        def docker(*args):
+            if args[0] == "ps":
+                return ""
+            return "1024"
+        def metadata_ok(*args):
+            return metadata
+        def bad_metadata(*args):
+            raise ValueError("invalid metadata")
+        def no_size(*args):
+            return "" if args[0] == "ps" else "<no value>"
+        def no_references(*args):
+            if args[0] == "ps":
+                raise OSError("unavailable")
+            return "1024"
+        self.assertEqual(a.classify_image(d,docker,metadata_ok,set(),{d:s},{})["classification"], "eligible_exact_retained_tag")
+        self.assertEqual(a.classify_image(d,no_size,metadata_ok,set(),{d:s},{})["classification"], "unclassified_size")
+        self.assertEqual(a.classify_image(d,no_size,metadata_ok,{d},{d:s},{})["classification"], "protected")
+        self.assertEqual(a.classify_image(d,docker,bad_metadata,set(),{d:s},{})["classification"], "unclassified_metadata")
+        self.assertEqual(a.classify_image(d,no_references,metadata_ok,set(),{d:s},{})["classification"], "unclassified_container_refs")
+        self.assertEqual(a.classify_image(d,docker,lambda *_: ("wrong",[],[],{}),set(),{d:s},{})["classification"], "unclassified_image_id")
+
     def test_only_target_image_size(self):
         d = "sha256:"+"a"*64
         data = "Images space usage:\nREPOSITORY TAG IMAGE ID CREATED SIZE SHARED SIZE UNIQUE SIZE CONTAINERS\nvibeon-retained test aaaaaaaaaaaa 2 days ago 1.5GB 1.1GB 400MB 0\nother unknown bbbbbbbbbbbb 6 days ago 3GB 1GB 2GB 0\nContainers space usage:\n"
