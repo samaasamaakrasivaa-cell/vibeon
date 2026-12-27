@@ -1,4 +1,4 @@
-"""VibeOn-only read-only disk inventory. Never removes or changes anything."""
+"""VibeOn disk inventory; explicit one-time scoped cleanup only in manual mode."""
 import base64
 import json
 import os
@@ -315,7 +315,127 @@ def mounts_match(container, volume, destination):
     matches = [r for r in rows if r.get("Destination") == destination]
     return len(matches) == 1 and matches[0].get("Type") == "volume" and matches[0].get("Name") == volume and matches[0].get("RW") is True
 
-def inspect():
+
+# Owner-approved one-time operation: exactly eight previously registered old
+# VibeOn code images. Hashes bind the reviewed tag/digest set without exposing
+# server-local alias names. No wildcards, force, prune, tag pulls, or volumes.
+SCOPED_CLEANUP_TARGETS = {
+    "sha256:44250c9ec409923906e9a1751dfe686e5d15dcbce7476a52fbbc1d487ed3123e": ("3cbb3ecaafc6a120a11acf361d34394f225a02cd", frozenset({
+        "969610fcb01dc68dde38a19de3668aa5799267fc4ad4cc8914397ab6f538541d",
+        "7a3e3696a84bb08f59ff7fcb5e38ef16a076301e0668a67255ec84d576d2bf9f",
+        "acd9b6f423c9719054f5734030d994dbd416da6f5ad1cbafb5dd0ad85a1eab8d",
+        "2572733a412b73cb519a7289f4c50ab458068245ad7b9f6eee57369311ba5ade",
+    })),
+    "sha256:481b4a60097a1a6e88a4fb50baf1662aa1a4e395f4533c6ef6ed467f1ae1b3cd": ("6b5e057f74a2fb752badd745e09fa096231adf9d", frozenset({
+        "c2f2931cc9f51a41439468ec4719a00b7e162731028fbf75969f12877abbfedb",
+        "cff1e4a8f9809751516d4a9383546a63068711a20bb465fe185cc720220ec909",
+        "a928cf94b28962da366e7b4a8e44ce5c02e7162bfaf8c6afc4e51345a99903e0",
+        "8c88655d609bb2b4a95db7e6e8d51b103c65f1c4ef3dd909b37e4b79aef51f3e",
+    })),
+    "sha256:7aca5f50e4ef831b2b22fc695dfdaa0e873ca319cdd606f818a0b97662afdc8e": ("4dbacb5adbee894dd2e23abf06395bd0928a1778", frozenset({
+        "e18c83ef695c6c7ed0f92577d2dae227f5ea5313fdab6bd66e4ac5e84d954b41",
+        "7c48bd88338142d5a87a6ea56c35e4c5aaf54fcdaa5d531453555efc7ee5a467",
+        "08af929f57e5d428132d161566532a1d184f62fcaf61b0a743c082c0d79a1602",
+        "9db9478dc49587f46645a041c107a195549e1a8b08152e2ebedfc4fd60821bc8",
+    })),
+    "sha256:9882dc04ced98668d2522520ad9c2a321434070dc53555fcf6b67865db6b2b84": ("4ffb2f99c5594775d052f7ed8203fa89b300cafc", frozenset({
+        "35849c9d764f65c5999f5e8c7e68fd627b9488559d8ebd033bcdcbc92295f2df",
+        "30276a21c694bbbf3c88386f9103fb5c24aad0184203b2570a65fbce48a8ab36",
+        "2036f39c249fe8d7d2bf2d119fc8c1164d5258051ddc71e6ea3f8b40aae5dff1",
+        "dee6ae32581fafbd505b3d0bf115c835a30ed2bd725644af215167c6f216684e",
+    })),
+    "sha256:cbfefcc85d744d7f30e71e527d4641102251084640770462615bd0b4c0c02753": ("761d508ba334157c589daa2c65586e52c928fbac", frozenset({
+        "132a44c29e60febfbe1fbee12853c222f4e1c93e8355b0f6b4b78f6fc3505c54",
+        "87bfd87ace69ba1081d749443f766ddf0142a364518f8a92f4b421b1e0142c76",
+        "a5a456d1aceaea6b6b03a17d83f3ecfe4afe20757f1fa35c4c847243b48b1631",
+        "448c1d79a47c6956eaae52ad5a9b0ee645d7c7abb57e9368ec4626e4b4fb246f",
+    })),
+    "sha256:d38aabf3b56a70dc233db28388582684d8f974afe5a9e6847d88d4e3792ec2de": ("53e53e6b4c4d070070cf833a87e037fc99697aca", frozenset({
+        "3e890c0d9b50a626923dfdfc3baf1ae0537caa89f09dcacf7e7b8fe1948a7301",
+        "72318f83039db64668f84daaf0b2e4ba4ef04ef89ca91f802972d9e918fa187b",
+        "3a7750b6c917f52ae3df8df2638ba475dc756d42f1189e17f3332df9e80ad4ea",
+        "1c5d584e661574645507370f2803394e662c46e787a3e42c1fd16cbb47eb2afe",
+    })),
+    "sha256:d8b5fbb36642a9da890e1996d9a9862ec2c395f59091566dc579269f838cb414": ("1cd46197a5d569a8d45fc7e2e0b81a4206eaacfe", frozenset({
+        "af5a8cbd0edab70379abea1edc0c09093af3a382356eb63b79857eedfd7026e9",
+        "ca75ca73e19b20f8926ede0dc0f3ecde88321be5c336d91da401456d0a5e9e5f",
+        "294016dac49ccd0e52a88862b0b109cba75d551549c41f1a9b151c386f7d68ec",
+        "74c63e6f88f0e6faa7585b07cb65ffedddc9ee8d5f14b1664a9bcf705aae89a8",
+    })),
+    "sha256:de2fea79592053de51777813356b67c93d43423cff17dc2ddc47eb47af200002": ("3754affc3dbd986ea6dc2ae52989966bbff0b3fe", frozenset({
+        "025db3231de48e74122e8670349a77d57ed35d2191ad19be62ca4087a020a268",
+        "f0006fbb69a6f532ea17298bcf3d32798e94a87e754e3c437b5a8ada21d0af8d",
+        "475e2611174249cddff7712cd35bc85b3466a6a29a8587b07aff94b14a9ddc50",
+        "2f1147ee9fdb5219b04dd150d54797cab37478e49bffced79516561576bf44a0",
+    })),
+}
+def ref_hash(ref):
+    import hashlib
+    return hashlib.sha256(ref.encode("ascii")).hexdigest()
+
+def scoped_cleanup_plan(d, docker, inspect_image, protected, history, pins, expected, *, after_alias=False):
+    revision, ref_hashes = expected[d]
+    if d in protected or history.get(d) != revision or revision in pins:
+        raise ValueError("protected_or_unregistered")
+    found, tags, digests, labels = inspect_image(docker, d)
+    if found != d or not isinstance(labels, dict) or labels.get("org.opencontainers.image.revision") != revision or not SHA.fullmatch(str(labels.get("io.vibeon.recipe-revision", ""))):
+        raise ValueError("image_identity")
+    if not isinstance(tags, list) or not isinstance(digests, list) or not all(isinstance(x, str) for x in tags + digests):
+        raise ValueError("invalid_references")
+    retained = "vibeon-retained:sha256-" + d.removeprefix("sha256:")
+    refs = tags + digests
+    hashes = {ref_hash(r) for r in refs}
+    if len(hashes) != len(refs) or retained not in tags:
+        raise ValueError("duplicate_or_missing_reference")
+    if after_alias:
+        if tags != [retained] or not hashes <= ref_hashes:
+            raise ValueError("references_changed_after_first_removal")
+    elif len(tags) != 2 or len(digests) != 2 or hashes != ref_hashes:
+        raise ValueError("references_changed")
+    # Only touch reference names whose exact hashes were approved.
+    if any(docker("image", "inspect", "--format", "{{.Id}}", r) != d for r in refs):
+        raise ValueError("reference_identity")
+    if docker("ps", "--all", "--quiet", "--filter", "ancestor=" + d):
+        raise ValueError("container_reference")
+    return (None if after_alias else next(r for r in tags if r != retained), retained)
+
+def scoped_cleanup(docker, inspect_image, verify_protected, confirm_absent, history, pins, expected):
+    # Verify the complete set before making any change. Recheck each image
+    # and recovery set immediately before every individual untag.
+    protected = verify_protected()
+    plans = {d: scoped_cleanup_plan(d, docker, inspect_image, protected, history, pins, expected) for d in sorted(expected)}
+    removed = []
+    for d, (alias, retained) in plans.items():
+        if scoped_cleanup_plan(d, docker, inspect_image, verify_protected(), history, pins, expected) != (alias, retained):
+            raise ValueError("plan_changed")
+        docker("image", "rm", "--no-prune", alias)
+        scoped_cleanup_plan(d, docker, inspect_image, verify_protected(), history, pins, expected, after_alias=True)
+        docker("image", "rm", "--no-prune", retained)
+        if not confirm_absent(d):
+            raise ValueError("removal_unconfirmed")
+        removed.append(d)
+        print(json.dumps({"status":"scoped_image_removed","id":d}, sort_keys=True), flush=True)
+        verify_protected()
+    return removed
+
+def image_absent(d):
+    # Confirm only the exact scoped image and distinguish absence from a
+    # daemon/connection failure. No stderr is emitted.
+    p = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", d],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45)
+    if p.returncode != 1 or p.stdout.strip() or not re.search(rb"No such image(?:[: ]|$)", p.stderr, re.I):
+        return False
+    docker("version", "--format", "{{.Server.Version}}")
+    return True
+
+def live_counts():
+    sql = 'SELECT (SELECT count(*) FROM "LessonInstance"), (SELECT count(*) FROM "LessonInstance" WHERE "status"=\'DONE\'), (SELECT count(*) FROM "Answer"), (SELECT count(*) FROM "Answer" WHERE "teacherReview" IS NOT NULL), (SELECT count(*) FROM "Homework"), (SELECT count(*) FROM "LessonTemplate"), (SELECT count(*) FROM "Task");'
+    counts = docker("exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000", "vibeon-db-1", "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "vibeon", "-d", "vibeon", "-c", sql).split("|")
+    if len(counts) != 7 or any(not n.isdecimal() for n in counts):
+        raise ValueError("history count invalid")
+    return dict(zip(("lessons","done_lessons","answers","teacher_reviews","homework","templates","tasks"),map(int,counts)))
+
+def inspect(cleanup=False):
     # Workspace's deployed and previously reviewed release tooling. No new credentials,
     # DB writes, filesystem writes, Docker changes, or live-user content are read.
     phase("module_bundle")
@@ -388,24 +508,67 @@ def inspect():
         db, uploads, backup_path, stores = cap.inventory(ROOT)
         before = cap.budget(db, uploads, backup_path, stores, 0, 1)
         forecast = cap.budget(db, uploads, backup_path, stores, ARCHIVE_BYTES, 1)
-        # Counts only. The SQL contains no payload lookup and uses a read-only transaction.
-        sql = 'SELECT (SELECT count(*) FROM "LessonInstance"), (SELECT count(*) FROM "LessonInstance" WHERE "status"=\'DONE\'), (SELECT count(*) FROM "Answer"), (SELECT count(*) FROM "Answer" WHERE "teacherReview" IS NOT NULL), (SELECT count(*) FROM "Homework");'
         phase("live_aggregate_counts")
-        counts = docker("exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000", "vibeon-db-1", "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "vibeon", "-d", "vibeon", "-c", sql).split("|")
-        if len(counts) != 5 or any(not n.isdecimal() for n in counts):
-            raise ValueError("history count invalid")
+        counts = live_counts()
+        if cleanup:
+            import datetime
+            phase("scoped_cleanup_guards")
+            if set(SCOPED_CLEANUP_TARGETS) != SCOPED_IMAGE_IDS or not SCOPED_IMAGE_IDS <= observed:
+                raise ValueError("scope_mismatch")
+            if classification_errors or counts != recovered_counts:
+                raise ValueError("history_or_inventory_mismatch")
+            now = datetime.datetime.now(datetime.timezone.utc)
+            if not backups[0].timestamp <= now <= backups[0].timestamp + datetime.timedelta(hours=24):
+                raise ValueError("backup_not_fresh")
+            backup_identity = (backups[0].path, backups[0].timestamp, backups[0].image)
+            def verify_protected():
+                current = ret.load_json(ROOT / "release-state.json")
+                config = ret.load_json(ROOT / "release-image.json")["services"]["app"]
+                if current != journal or config != override or docker("inspect", "--format", "{{.Image}} {{.State.Running}}", "vibeon-app-1").split() != live:
+                    raise ValueError("release_changed")
+                if not mounts_match("vibeon-app-1", "vibeon_uploads", "/app/uploads") or not mounts_match("vibeon-db-1", "vibeon_pgdata", "/var/lib/postgresql/data"):
+                    raise ValueError("persistent_volume_changed")
+                b, _, recovery = ret.full_backup_plan(ROOT)
+                if not b or (b[0].path,b[0].timestamp,b[0].image) != backup_identity or recovery != backup_images:
+                    raise ValueError("backup_changed")
+                if ret.load_json(ROOT / "release-image-retention.json") != history_rows:
+                    raise ValueError("retention_changed")
+                if any(docker("image", "inspect", "--format", "{{.Id}}", i) != i for i in protected):
+                    raise ValueError("recovery_image_missing")
+                return protected
+            phase("scoped_cleanup")
+            removed = scoped_cleanup(docker, ret.inspect_image, verify_protected, image_absent, history, ret.PINS, SCOPED_CLEANUP_TARGETS)
+            phase("scoped_cleanup_postcheck")
+            verify_protected()
+            final_counts = live_counts()
+            if any(final_counts[k] < counts[k] for k in counts) or not ret.confirm_replacements(backups, count=1) or not backup_tables(backups[0]):
+                raise ValueError("postcheck_failed")
+            db2, uploads2, backup_path2, stores2 = cap.inventory(ROOT)
+            after = cap.budget(db2, uploads2, backup_path2, stores2, 0, 1)
+            after_forecast = cap.budget(db2, uploads2, backup_path2, stores2, ARCHIVE_BYTES, 1)
+            return {"status":"scoped_cleanup_complete", "removed":removed, "revision":rev,
+                    "history_before":counts, "history_after":final_counts,
+                    "backup_counts":recovered_counts, "backup_checksum_and_toc_ok":True,
+                    "persistent_volumes_confirmed":True, "protected_images_confirmed":True,
+                    "floor_margin_before":before["minimum_space_margin_bytes"],
+                    "floor_margin_after":after["minimum_space_margin_bytes"],
+                    "projected_margin_after":after_forecast["minimum_space_margin_bytes"]}
         return {"status":"read_only", "revision":rev, "persistent_volumes_confirmed":True,
                 "verified_full_backup_count":len(backups), "latest_backup_checksum_and_toc_ok":True,
                 "latest_backup_history_counts": recovered_counts, "latest_backup_utc":backups[0].timestamp.isoformat(), "latest_backup_bytes":backups[0].bytes,
                 "db_bytes":db, "uploads_bytes":uploads, "floor_margin_bytes":before["minimum_space_margin_bytes"],
                 "archive_bytes":ARCHIVE_BYTES, "projected_margin_bytes":forecast["minimum_space_margin_bytes"], 
-                "counts":dict(zip(("lessons","done_lessons","answers","teacher_reviews","homework"),map(int,counts))),
+                "counts":counts,
                 "inventory_complete":classification_errors == 0, "classification_errors":classification_errors, "images":rows}
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(inspect(),sort_keys=True))
-    except Exception:
-        # Deliberately avoid exception messages; they can include arbitrary host metadata.
-        print(json.dumps({"status":"unavailable","phase":PHASE}, sort_keys=True))
+        if sys.argv[1:] not in ([], ["--cleanup-scoped-legacy"]):
+            raise ValueError("unsupported mode")
+        print(json.dumps(inspect(cleanup=sys.argv[1:] == ["--cleanup-scoped-legacy"]),sort_keys=True))
+    except Exception as error:
+        # Only fixed guard codes; arbitrary host metadata is never emitted.
+        safe = {"protected_or_unregistered","image_identity","invalid_references","duplicate_or_missing_reference","references_changed_after_first_removal","references_changed","reference_identity","container_reference","plan_changed","removal_unconfirmed","scope_mismatch","history_or_inventory_mismatch","backup_not_fresh","release_changed","persistent_volume_changed","backup_changed","retention_changed","recovery_image_missing","postcheck_failed"}
+        reason = str(error) if isinstance(error, ValueError) and str(error) in safe else "guard_or_docker_failure"
+        print(json.dumps({"status":"unavailable","phase":PHASE,"reason":reason}, sort_keys=True))
         sys.exit(1)
