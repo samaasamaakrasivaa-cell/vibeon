@@ -65,13 +65,48 @@ def known_alias_pair(digest, revision, tags, digests, labels):
                 return kind
     return None
 
+def alias_evidence(digest, revision, tags, digests, labels, docker):
+    # Docker RepoDigests may refer to the manifest, not the image/config ID.
+    # Resolve only the exact VibeOn-named references; never print other names.
+    result = {"exact_tag_pair": None, "digest_refs_verified": False,
+              "tag_families": [], "digest_families": []}
+    if not isinstance(labels, dict) or not SHA.fullmatch(revision):
+        return result
+    recipe = str(labels.get("io.vibeon.recipe-revision", ""))
+    if not SHA.fullmatch(recipe):
+        return result
+    retained = "vibeon-retained:sha256-" + digest.removeprefix("sha256:")
+    aliases = {"delivery": "vibeon-delivery:" + revision[:12] + "-" + recipe[:12],
+               "release": "vibeon-release:" + revision}
+    names = SAFE_TAGS | {"vibeon-delivery", "ghcr.io/samaasamaakrasivaa-cell/vibeon"}
+    def family(ref, separator):
+        name = ref.split(separator, 1)[0]
+        return name if name in names else "unknown"
+    result["tag_families"] = sorted(family(tag, ":") for tag in (tags or []))
+    result["digest_families"] = sorted(family(repo_digest, "@") for repo_digest in (digests or []))
+    for kind, alias in aliases.items():
+        if tags is None or len(tags) != 2 or set(tags) != {retained, alias}:
+            continue
+        result["exact_tag_pair"] = kind
+        allowed = {retained.split(":")[0], alias.split(":")[0]}
+        if any(not re.fullmatch(r"(?:vibeon-retained|vibeon-delivery|vibeon-release)@sha256:[0-9a-f]{64}", rd)
+               or rd.split("@",1)[0] not in allowed for rd in (digests or [])):
+            return result
+        try:
+            result["digest_refs_verified"] = all(docker("image", "inspect", "--format", "{{.Id}}", ref) == digest
+                                                    for ref in (digests or []))
+        except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, TypeError):
+            pass
+        return result
+    return result
+
 def classify_image(d, docker, inspect_image, protected, history, unique):
     # A failed or ambiguous individual image is never a deletion candidate.
     # Report only allowlisted reasons; do not log exceptional host metadata.
     row = {"id": d, "revision": None, "classification": "unclassified",
            "registered": d in history, "container_refs": None, "tag_count": None,
            "all_vibeon_tags": False, "retained_tag": False,
-           "logical_bytes": None, "unique_approx": unique.get(d), "known_delivery_alias_pair": None, "repo_digest_count": None}
+           "logical_bytes": None, "unique_approx": unique.get(d), "known_delivery_alias_pair": None, "repo_digest_count": None, "exact_tag_pair": None, "digest_refs_verified": False, "tag_families": [], "digest_families": []}
     try:
         size = docker("image", "inspect", "--format", "{{.Size}}", d)
         if size.isdecimal():
@@ -97,6 +132,7 @@ def classify_image(d, docker, inspect_image, protected, history, unique):
     try:
         containers = len(docker("ps","--all","--quiet","--filter","ancestor="+d).splitlines())
         row["container_refs"] = containers
+        row.update(alias_evidence(d, revision, tags, digests, labels, docker))
     except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, TypeError):
         row["classification"] = "unclassified_container_refs"
         return row
