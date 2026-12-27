@@ -1,10 +1,15 @@
 {
   "claim_id": "e8d4736f441beee306ffc51170c8e750",
   "handoff": null,
-  "issue": null,
+  "issue": 659,
   "key": "DIRECT-CLASSROOM-ROOM-RECOVERY-DEC27",
   "owner": "live-classroom-06",
-  "progress": null,
+  "progress": {
+    "base_sha": "6b5e057f74a2fb752badd745e09fa096231adf9d",
+    "branch": "codex/live-classroom/659-room-recovery",
+    "next": "Lab reproduction and automatic recovery",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
