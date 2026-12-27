@@ -51,6 +51,19 @@ class StorageAuditTest(unittest.TestCase):
         self.assertEqual(a.classify_image(d,no_references,metadata_ok,set(),{d:s},{})["classification"], "unclassified_container_refs")
         self.assertEqual(a.classify_image(d,docker,lambda *_: ("wrong",[],[],{}),set(),{d:s},{})["classification"], "unclassified_image_id")
 
+    def test_known_delivery_alias_exact_pair_only(self):
+        d, rev, recipe = "sha256:"+"a"*64, "b"*40, "c"*40
+        retained = "vibeon-retained:sha256-"+"a"*64
+        alias = "vibeon-delivery:" + rev[:12] + "-" + recipe[:12]
+        release = "vibeon-release:"+rev
+        labels = {"org.opencontainers.image.revision":rev,"io.vibeon.recipe-revision":recipe}
+        self.assertEqual(a.known_alias_pair(d,rev,[alias,retained],[],labels), "delivery")
+        self.assertEqual(a.known_alias_pair(d,rev,[retained,release],None,labels), "release")
+        self.assertEqual(a.known_alias_pair(d,rev,[alias,retained],["vibeon-delivery@"+d],labels), "delivery")
+        for tags,digests in (([retained,alias,"other:tag"],[]),([retained,"vibeon-delivery:wrong"],[]),([retained,alias],["external@"+d]),([retained],[])):
+            self.assertIsNone(a.known_alias_pair(d,rev,tags,digests,labels))
+        self.assertIsNone(a.known_alias_pair(d,rev,[retained,alias],[],{}))
+
     def test_only_target_image_size(self):
         d = "sha256:"+"a"*64
         data = "Images space usage:\nREPOSITORY TAG IMAGE ID CREATED SIZE SHARED SIZE UNIQUE SIZE CONTAINERS\nvibeon-retained test aaaaaaaaaaaa 2 days ago 1.5GB 1.1GB 400MB 0\nother unknown bbbbbbbbbbbb 6 days ago 3GB 1GB 2GB 0\nContainers space usage:\n"
