@@ -272,6 +272,40 @@ class CapacityTest(unittest.TestCase):
             write(root / "backup-state.json", {"schema_version": 1, "status": "daily_backup_completed"})
             capacity.check_backup_journal(root)
 
+    def test_materials_665_skips_rotation_and_blocks_extra_changes(self):
+        target, live = "a" * 40, "69480c04e79ae162ec3d453337ab724212399cf1"
+        image = "sha256:" + "c" * 64
+        state = delivery.State(image, live, live)
+        ready = {"present_images": [image], "minimum_space_margin_bytes": delivery.CAPACITY_WARNING_MARGIN}
+        policy = {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"}
+        connection = Mock()
+        connection.run.return_value = b"exact\n"
+        connection.preflight.return_value = state
+        connection.capacity.return_value = ready
+        connection.apply.return_value = {"status": "released", "sha": target, "image": image}
+        reviewed = b"\0".join([b"deploy/release-apply.py", b"scripts/run-delivery.py", b"scripts/test-release-apply.py",
+                                 b"scripts/test-release-apply-docker.py", b"scripts/test-release-capacity.py",
+                                 b"docs/RELEASE_RUNBOOK.md", b""])
+        with (patch.object(delivery, "assert_current_main"),
+              patch.object(delivery, "ensure_commit"),
+              patch.object(delivery, "committed_file", return_value=b"synthetic"),
+              patch.object(delivery, "make_plan", return_value=[delivery.Phase(target, live, image)]),
+              patch.object(delivery, "storage_only_changes", return_value=False),
+              patch.object(delivery, "verify_local_image"),
+              patch.object(delivery, "is_ancestor", return_value=True),
+              patch.object(delivery, "command", return_value=reviewed) as diff,
+              patch.object(delivery, "daily_full_backup") as backup,
+              patch.object(delivery, "Connection", return_value=connection),
+              redirect_stdout(io.StringIO())):
+            report = delivery.deliver(target, policy, image)
+            self.assertEqual(report["status"], "released")
+            connection.apply.assert_called_once_with(delivery.Phase(target, live, image), image, image, image, policy,
+                                                     materials=True)
+            diff.return_value = reviewed + b"src/other.ts\0"
+            self.assertEqual(delivery.deliver(target, policy, image)["reason"], "materials_scope_changed")
+            self.assertEqual(connection.apply.call_count, 1)
+            backup.assert_not_called()
+
     def test_release_reclaims_old_copies_before_transfer_and_does_not_create_one(self):
         target, live = "a" * 40, "b" * 40
         image = "sha256:" + "c" * 64
