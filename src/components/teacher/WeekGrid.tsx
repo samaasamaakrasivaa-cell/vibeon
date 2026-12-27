@@ -37,7 +37,7 @@ type Day = { iso: string; dow: string; num: number; today: boolean; past: boolea
 const PX = 44; // высота часа, px
 
 export function WeekGrid(props: {
-  days: Day[]; lessons: GridLesson[]; offs?: GridOff[]; hourFrom: number; hourTo: number; nowDay: number; nowMin: number; todayIso: string;
+  days: Day[]; lessons: (GridLesson & { started: boolean })[]; offs?: GridOff[]; hourFrom: number; hourTo: number; nowDay: number; nowMin: number; todayIso: string;
   students: GridStudent[]; groups?: GridStudent[]; weekTotal: string; legend: boolean; preset?: { studentId?: string; groupId?: string; trial?: boolean; date?: string };
 }) {
   const { t, lang } = useT();
@@ -54,6 +54,8 @@ export function WeekGrid(props: {
     setOver((over) => Object.fromEntries(Object.entries(over).filter(([id, value]) => statuses.has(id) && statuses.get(id) !== value.status)));
   }, [props.lessons]);
   const lessons = props.lessons.map((l) => (over[l.id] ? { ...l, ...over[l.id] } : l));
+  // Как в weekReport, группа уже свёрнута в один слот. Учитываем изменения статуса в открытой сетке.
+  const doneCount = lessons.filter((l) => l.started && l.status === "DONE").length;
   const cancelled = lessons.filter((l) => l.status === "CANCELLED");
   const [newAt, setNewAt] = useState<LessonTime | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -287,9 +289,12 @@ export function WeekGrid(props: {
           <span><i style={{ background: "var(--bad)" }} />{t("sch.st.missed")}</span>
           <span><i style={{ background: "var(--violet)" }} />{t("sch.trial")}</span>
         </div>
-        <Link href="/teacher/finance" className="inline-flex items-center gap-1 text-[14px] font-semibold text-accent">
-          {t("sch.weekTotal")}: {props.weekTotal} <Icon name="right" size="sm" />
-        </Link>
+        <div className="flex flex-col gap-1 text-[14px]">
+          <Link href="/teacher/finance" className="inline-flex items-center gap-1 font-semibold text-accent">
+            {t("sch.weekTotal")}: {props.weekTotal} <Icon name="right" size="sm" />
+          </Link>
+          <span className="text-text2" aria-live="polite">{t("fin.wk.lessons")}: <b>{doneCount}</b></span>
+        </div>
       </div>
 
       {cancelled.length > 0 && (
