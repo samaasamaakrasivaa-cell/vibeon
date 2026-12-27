@@ -116,7 +116,7 @@ SCOPED_IMAGE_IDS = frozenset({
 # One-time owner-authorized review of name metadata. The repository is public:
 # unknown references are encrypted to the reviewer's ephemeral local key, never
 # printed in clear text, never looked up or used to make deletion decisions.
-SCOPED_REVIEW_PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAu3u5IZ7bP3wkMuBkzC7h\n2t61lSTzkz0MJ6tHqBbgaAt3xUBTIL3aAqlQs59uXbyrSckNiqIrOKSSbD3wheOT\nMsmj6NooUGSZufS8LsDv8u1+0AqEU8pQZbMP8F9E/iKKk0+OXr2QezNe7fSpPsdt\n/D5uY5e1pzU2Nq1n3YZl+J82Z++jESvazhJKEwvtG+79Yxg3o8Eu7lHjOyZFdqKl\n8SoawdRFXbtgnr7QbIej6FntjDciMnccIMYn7WKgBSQBSduAgD5ySObi4zN8ih0i\noRzXuMYt7qgR85Q/F/88LUbYZkIAsX5WV7GzZmouT/tferesuLt2XJjB6oXt/dQu\n/FoBY3zOOufdhN02ARrsUC+COcRQKBPZ7++gt/ap/pIuveSXpdjFc9xLvkKNEEHX\nm9u/qhWIC4Uop9xXT8Bpa4xfo4bAORGpVwEH9DhOrk/d6RRBQYDiUIOa6bvuf8Ak\nrWkfmRhELQXCdK3dRGmOc3I62CpYDYutSO3VYongHNrtAgMBAAE=\n-----END PUBLIC KEY-----\n".encode("ascii")
+SCOPED_REVIEW_PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArn11FAvqrVd935190cc3\nbFcMg4+spxm0vz9Pr3NC3TCQo2vn1tg6ssTaf82X/IiVO2cxu9nvERhKOel3kBgG\nd1kbmPESgPnGcNoYB7rAD/JmKVrNuJ2Ja+Cndfd0jG0bPTEjDnH2GnsEePfn3X4T\npttdjR1sidehA7ePVxS0eNCwUWAsSmzapTqB3BbrY4p9xAqBMVwfAJOM/1UCqdNI\n+85DK/z9WbCBfIfrgMHaOII5srDa9AkxHw30OxTtG+kbImB6P9LIwwAqASbpTIkl\nMZB6cjA8ZjRsodj25AggesXQrKSInLRNyuEoGTHw8mwQmePQusIB76AMKO+YJeT+\nC+9B/9hRsgeb1RiRg4fvDGLxWtk7NF7fTI5Uzr7CzeQ+GnJUxEJ+eqcLNLhTFPco\njrMD3mcXLfKo5Txe9JyGr4WIfNuIicylhw2SJJHN6H5icLrThSefLreLMLWY8oc0\ntLPHTN5fc4kxkPB4Ri2qg2ShfEXC540VA+7vLoOJMaz7AgMBAAE=\n-----END PUBLIC KEY-----\n".encode("ascii")
 
 def sealed_review_ref(ref):
     if len(ref) > 256 or not re.fullmatch(
