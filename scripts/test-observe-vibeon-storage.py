@@ -136,4 +136,88 @@ class StorageAuditTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.copy_counts(contents[:-1])
 
+class ScopedCleanupTest(unittest.TestCase):
+    def fixture(self, count=2):
+        self.ids = ["sha256:"+str(i)*64 for i in range(1,count+1)]
+        self.expected = {}
+        self.state = {}
+        self.calls = []
+        self.history = {}
+        self.protected = set()
+        self.pins = set()
+        self.busy = set()
+        self.mismatch = set()
+        for d in self.ids:
+            rev = "b"*40
+            tags = ["legacy/vibeon-synthetic:"+d.split(":")[1], "vibeon-retained:sha256-"+d.split(":")[1]]
+            digests = ["legacy/vibeon-synthetic@"+d, "vibeon-retained@"+d]
+            labels = {"org.opencontainers.image.revision":rev,"io.vibeon.recipe-revision":"c"*40}
+            self.history[d] = rev
+            self.expected[d] = (rev,frozenset(a.ref_hash(r) for r in tags+digests))
+            self.state[d] = (d,tags,digests,labels)
+        return self
+
+    def inspect(self, docker, d):
+        return self.state[d]
+
+    def docker(self, *args):
+        if args[:4] == ("image","inspect","--format","{{.Id}}"):
+            ref = args[-1]
+            return next((("incorrect" if ref in self.mismatch else d) for d,tags,digests,_ in self.state.values() if ref in tags+digests), "")
+        if args[:4] == ("ps","--all","--quiet","--filter"):
+            return "existing" if args[-1].split("=",1)[1] in self.busy else ""
+        if args[:3] == ("image","rm","--no-prune"):
+            ref = args[-1]
+            self.calls.append(ref)
+            d = next(d for d,tags,_,_ in self.state.values() if ref in tags)
+            entry = self.state[d]
+            entry[1].remove(ref)
+            entry[2][:] = [x for x in entry[2] if x.split("@")[0] != ref.split(":")[0]]
+            if not entry[1]:
+                del self.state[d]
+            return ""
+        raise AssertionError(args)
+
+    def run_cleanup(self):
+        return a.scoped_cleanup(self.docker,self.inspect,lambda:self.protected,lambda d:d not in self.state,self.history,self.pins,self.expected)
+
+    def test_success_only_exact_refs(self):
+        self.fixture()
+        result = self.run_cleanup()
+        self.assertEqual(result,self.ids)
+        self.assertEqual(len(self.calls),4)
+        self.assertEqual(self.state,{})
+
+    def test_fails_before_any_removal(self):
+        for mode in ("protected","pinned","container","unregistered","wrong_revision","wrong_recipe","foreign_tag","foreign_digest","wrong_resolution"):
+            with self.subTest(mode=mode):
+                self.fixture()
+                d = self.ids[-1]
+                row = self.state[d]
+                if mode == "protected": self.protected.add(d)
+                elif mode == "pinned": self.pins.add(self.history[d])
+                elif mode == "container": self.busy.add(d)
+                elif mode == "unregistered": del self.history[d]
+                elif mode == "wrong_revision": row[3]["org.opencontainers.image.revision"]="d"*40
+                elif mode == "wrong_recipe": row[3]["io.vibeon.recipe-revision"]="invalid"
+                elif mode == "foreign_tag": row[1][0]="foreign:latest"
+                elif mode == "foreign_digest": row[2][0]="foreign@"+d
+                elif mode == "wrong_resolution": self.mismatch.add(row[1][0])
+                with self.assertRaises(ValueError): self.run_cleanup()
+                self.assertEqual(self.calls,[])
+
+    def test_stop_after_alias_change(self):
+        self.fixture()
+        ordinary = self.docker
+        def changed(*args):
+            result = ordinary(*args)
+            if args[:3] == ("image","rm","--no-prune"):
+                self.state[self.ids[0]][1].append("unexpected:latest")
+            return result
+        self.docker = changed
+        with self.assertRaises(ValueError): self.run_cleanup()
+        self.assertEqual(len(self.calls),1)
+        self.assertIn(self.ids[0],self.state)
+        self.assertIn(self.ids[1],self.state)
+
 if __name__ == "__main__": unittest.main()

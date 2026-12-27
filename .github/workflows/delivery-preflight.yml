@@ -50,6 +50,10 @@ on:
         description: Observe VibeOn disk capacity without changing the server
         type: boolean
         default: false
+      scoped_legacy_cleanup:
+        description: Remove exactly eight verified legacy VibeOn code images (no data or backups)
+        type: boolean
+        default: false
       pt02_placementedit_check:
         description: Check the fixed PT-02 inventory for editor overrides
         type: boolean
@@ -99,7 +103,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.full_backup && 25 || 5 }}
+    timeout-minutes: ${{ (inputs.full_backup || inputs.scoped_legacy_cleanup) && 25 || 5 }}
     concurrency:
       group: ${{ github.event_name == 'schedule' && 'vibeon-storage-observation' || 'server' }}
       cancel-in-progress: false
@@ -114,6 +118,7 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           COMPOSE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.compose_observation }}
           STORAGE_OBSERVATION: ${{ inputs.storage_observation }}
+          SCOPED_LEGACY_CLEANUP: ${{ github.event_name == 'workflow_dispatch' && inputs.scoped_legacy_cleanup }}
           PT02_PLACEMENTEDIT_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.pt02_placementedit_check }}
           STUDY_CLEANUP_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.study_cleanup_check }}
           HOMEWORK_HISTORY_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.homework_history_check }}
@@ -143,6 +148,12 @@ jobs:
           test -s "$DELIVERY_SSH_DIR/known_hosts"
           printf 'Host srv\n  HostName %s\n  User root\n  IdentityFile %s/id\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 15\n  ServerAliveInterval 15\n  ServerAliveCountMax 3\n' \
             "$SSH_HOST" "$DELIVERY_SSH_DIR" "$DELIVERY_SSH_DIR" > "$DELIVERY_SSH_DIR/config"
+          if [[ "$SCOPED_LEGACY_CLEANUP" == true ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$COMPOSE_OBSERVATION" != true && "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$STUDY_CLEANUP_CHECK" != true && "$HOMEWORK_HISTORY_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
+            python3 -B scripts/bundle-vibeon-storage-audit.py --cleanup-scoped-legacy | ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 -I -B -' 2>/dev/null
+            exit 0
+          fi
           if [[ "$COMPOSE_OBSERVATION" == true ]]; then
             python3 -I -B scripts/observe-compose.py "$DELIVERY_SSH_DIR/config"
             exit 0
