@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "6b5e057f74a2fb752badd745e09fa096231adf9d",
     "branch": "codex/live-classroom/659-room-recovery",
-    "head_sha": "217f5f28a6e9121da03f096d5ead1c6f7e47f865",
+    "head_sha": "31acf08c408fb8e5b9931e34ae8b6bf331d83a41",
     "next": "Coordinator approval before release",
     "pr": 662,
     "stage": "review",
-    "test_run": 52139004203
+    "test_run": 52139120260
   },
   "release": null,
   "source": "direct",
