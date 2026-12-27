@@ -11,6 +11,11 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
 SAFE_TAGS = {"vibeon-retained", "vibeon-release", "vibeon-app", "vibeon"}
 ARCHIVE_BYTES = 1_053_217_810
+PHASE = "bootstrap"
+def phase(value):
+    global PHASE
+    PHASE = value
+
 REQUIRED_TABLES = {"LessonInstance", "Answer", "Homework", "LessonTemplate", "Task"}
 
 def docker(*args, timeout=45, stdin=None):
@@ -134,12 +139,14 @@ def mounts_match(container, volume, destination):
 def inspect():
     # Workspace's deployed and previously reviewed release tooling. No new credentials,
     # DB writes, filesystem writes, Docker changes, or live-user content are read.
-    sys.path.insert(0, str(ROOT))
+    phase("module_bundle")
     import release_capacity as cap
     import release_retention as ret
+    phase("release_lock")
     if not (ROOT / ".release.lock").is_file() or (ROOT / ".release.lock").is_symlink():
         raise ValueError("release lock unavailable")
     with cap.release_lock(ROOT, create=False):
+        phase("release_identity")
         journal = ret.load_json(ROOT / "release-state.json")
         override = ret.load_json(ROOT / "release-image.json")["services"]["app"]
         live = docker("inspect", "--format", "{{.Image}} {{.State.Running}}", "vibeon-app-1").split()
@@ -157,16 +164,25 @@ def inspect():
         protected = {image, journal["previous_image"], journal["rollback_image"]}
         if not all(DIGEST.fullmatch(i) for i in protected):
             raise ValueError("protected image malformed")
+        phase("persistent_volumes")
         if not mounts_match("vibeon-app-1", "vibeon_uploads", "/app/uploads") or not mounts_match("vibeon-db-1", "vibeon_pgdata", "/var/lib/postgresql/data"):
             raise ValueError("persistent volume mismatch")
+        phase("backup_receipt")
         backups, _, backup_images = ret.full_backup_plan(ROOT)
         protected |= backup_images
-        if not backups or not ret.confirm_replacements(backups, count=1) or not backup_tables(backups[0]):
+        phase("backup_checksum")
+        if not backups or not ret.confirm_replacements(backups, count=1):
             raise ValueError("latest verified backup invalid")
+        phase("backup_toc")
+        if not backup_tables(backups[0]):
+            raise ValueError("latest verified backup invalid")
+        phase("backup_aggregate_counts")
         recovered_counts = backup_counts(backups[0])
+        phase("recovery_images")
         for i in protected:
             if docker("image", "inspect", "--format", "{{.Id}}", i) != i:
                 raise ValueError("recovery image unavailable")
+        phase("retention_inventory")
         history_rows = ret.load_json(ROOT / "release-image-retention.json")
         history = {r["image"]: r["sha"] for r in history_rows}
         if len(history) != len(history_rows) or not all(DIGEST.fullmatch(i) and SHA.fullmatch(v) for i,v in history.items()):
@@ -180,6 +196,7 @@ def inspect():
             unique = unique_sizes(docker("system", "df", "-v", timeout=45), observed)
         except (OSError, subprocess.SubprocessError, UnicodeError):
             unique = {}
+        phase("image_classification")
         rows = []
         for d in sorted(observed):
             found, tags, digests, labels = ret.inspect_image(docker, d)
@@ -199,11 +216,13 @@ def inspect():
                          "retained_tag": ("vibeon-retained:sha256-" + d.removeprefix("sha256:")) in tags,
                          "logical_bytes": int(size), "unique_approx": unique.get(d),
                          "live": d == image, "previous": d == journal["previous_image"], "rollback": d == journal["rollback_image"], "backup_image": d in backup_images})
+        phase("capacity_budget")
         db, uploads, backup_path, stores = cap.inventory(ROOT)
         before = cap.budget(db, uploads, backup_path, stores, 0, 1)
         forecast = cap.budget(db, uploads, backup_path, stores, ARCHIVE_BYTES, 1)
         # Counts only. The SQL contains no payload lookup and uses a read-only transaction.
         sql = 'SELECT (SELECT count(*) FROM "LessonInstance"), (SELECT count(*) FROM "LessonInstance" WHERE "status"=\'DONE\'), (SELECT count(*) FROM "Answer"), (SELECT count(*) FROM "Answer" WHERE "teacherReview" IS NOT NULL), (SELECT count(*) FROM "Homework");'
+        phase("live_aggregate_counts")
         counts = docker("exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000", "vibeon-db-1", "psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", "vibeon", "-d", "vibeon", "-c", sql).split("|")
         if len(counts) != 5 or any(not n.isdecimal() for n in counts):
             raise ValueError("history count invalid")
@@ -220,5 +239,5 @@ if __name__ == "__main__":
         print(json.dumps(inspect(),sort_keys=True))
     except Exception:
         # Deliberately avoid exception messages; they can include arbitrary host metadata.
-        print('{"status":"unavailable","reason":"read_only_inventory_or_verification_failed"}')
+        print(json.dumps({"status":"unavailable","phase":PHASE}, sort_keys=True))
         sys.exit(1)
