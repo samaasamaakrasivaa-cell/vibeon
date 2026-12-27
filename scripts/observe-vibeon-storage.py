@@ -42,6 +42,46 @@ def eligible_reason(digest, revision, tags, digests, labels, containers, protect
         return "external_digest"
     return "eligible_exact_retained_tag"
 
+def classify_image(d, docker, inspect_image, protected, history, unique):
+    # A failed or ambiguous individual image is never a deletion candidate.
+    # Report only allowlisted reasons; do not log exceptional host metadata.
+    row = {"id": d, "revision": None, "classification": "unclassified",
+           "registered": d in history, "container_refs": None, "tag_count": None,
+           "all_vibeon_tags": False, "retained_tag": False,
+           "logical_bytes": None, "unique_approx": unique.get(d)}
+    try:
+        size = docker("image", "inspect", "--format", "{{.Size}}", d)
+        if size.isdecimal():
+            row["logical_bytes"] = int(size)
+    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
+        pass
+    try:
+        found, tags, digests, labels = inspect_image(docker, d)
+        if found != d:
+            row["classification"] = "unclassified_image_id"
+            return row
+        if (tags is not None and (not isinstance(tags, list) or not all(isinstance(t, str) for t in tags))) or (digests is not None and (not isinstance(digests, list) or not all(isinstance(t, str) for t in digests))) or (labels is not None and not isinstance(labels, dict)):
+            row["classification"] = "unclassified_metadata"
+            return row
+        revision = str((labels or {}).get("org.opencontainers.image.revision", ""))
+        row.update(revision=revision if SHA.fullmatch(revision) else None,
+                   tag_count=len(tags or []), all_vibeon_tags=all(t.split(":",1)[0] in SAFE_TAGS for t in (tags or [])),
+                   retained_tag=("vibeon-retained:sha256-" + d.removeprefix("sha256:")) in (tags or []))
+    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, TypeError, RuntimeError):
+        row["classification"] = "unclassified_metadata"
+        return row
+    try:
+        containers = len(docker("ps","--all","--quiet","--filter","ancestor="+d).splitlines())
+        row["container_refs"] = containers
+    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, TypeError):
+        row["classification"] = "unclassified_container_refs"
+        return row
+    reason = eligible_reason(d, revision, tags, digests, labels, containers, protected, history)
+    # If size is unavailable, still explain protected/unregistered rows,
+    # but never nominate an image for deletion without a measured size.
+    row["classification"] = ("unclassified_size" if reason == "eligible_exact_retained_tag" and row["logical_bytes"] is None else reason)
+    return row
+
 def unique_sizes(lines, image_ids):
     # Docker reports shared/unique sizes rounded. Never disclose non-VibeOn rows.
     out = {}
@@ -199,23 +239,11 @@ def inspect():
         phase("image_classification")
         rows = []
         for d in sorted(observed):
-            found, tags, digests, labels = ret.inspect_image(docker, d)
-            if found != d:
-                raise ValueError("image ID mismatch")
-            revision = str((labels or {}).get("org.opencontainers.image.revision", ""))
-            # Only count references; never print arbitrary tag names or container IDs.
-            containers = len(docker("ps","--all","--quiet","--filter","ancestor="+d).splitlines())
-            size = docker("image", "inspect", "--format", "{{.Size}}", d)
-            if not size.isdecimal():
-                raise ValueError("image size unavailable")
-            reason = eligible_reason(d, revision, tags, digests, labels, containers, protected, history)
-            tags = tags or []
-            rows.append({"id": d, "revision": revision if SHA.fullmatch(revision) else None,
-                         "classification": reason, "registered": d in history, "container_refs": containers,
-                         "tag_count": len(tags), "all_vibeon_tags": all(t.split(":",1)[0] in SAFE_TAGS for t in tags),
-                         "retained_tag": ("vibeon-retained:sha256-" + d.removeprefix("sha256:")) in tags,
-                         "logical_bytes": int(size), "unique_approx": unique.get(d),
-                         "live": d == image, "previous": d == journal["previous_image"], "rollback": d == journal["rollback_image"], "backup_image": d in backup_images})
+            row = classify_image(d, docker, ret.inspect_image, protected, history, unique)
+            row.update(live=d == image, previous=d == journal["previous_image"],
+                       rollback=d == journal["rollback_image"], backup_image=d in backup_images)
+            rows.append(row)
+        classification_errors = sum(row["classification"].startswith("unclassified") for row in rows)
         phase("capacity_budget")
         db, uploads, backup_path, stores = cap.inventory(ROOT)
         before = cap.budget(db, uploads, backup_path, stores, 0, 1)
@@ -232,7 +260,7 @@ def inspect():
                 "db_bytes":db, "uploads_bytes":uploads, "floor_margin_bytes":before["minimum_space_margin_bytes"],
                 "archive_bytes":ARCHIVE_BYTES, "projected_margin_bytes":forecast["minimum_space_margin_bytes"], 
                 "counts":dict(zip(("lessons","done_lessons","answers","teacher_reviews","homework"),map(int,counts))),
-                "images":rows}
+                "inventory_complete":classification_errors == 0, "classification_errors":classification_errors, "images":rows}
 
 if __name__ == "__main__":
     try:
