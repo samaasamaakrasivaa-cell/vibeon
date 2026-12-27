@@ -2885,10 +2885,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 <button type="button" className="btn primary w-full" onClick={() => setDlg("finish")}><Icon name="check" size="sm" />{t("cls.finish")}</button>
               </section>
             )}
-            {!teacher && shared.value(TEACHER_NOTE) && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{shared.value(TEACHER_NOTE)}</div>}
-            {!teacher && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
+            {!teacher && !personal && shared.value(TEACHER_NOTE) && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{shared.value(TEACHER_NOTE)}</div>}
+            {!teacher && !personal && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
           </aside>
-          {tab === "lesson" && cur && (
+          {!personal && tab === "lesson" && cur && (
             <nav className={styles.sectionSwitcher} aria-label={t("bld.sections")}>
               <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}>
                 <Icon name="chevl" size="sm" />

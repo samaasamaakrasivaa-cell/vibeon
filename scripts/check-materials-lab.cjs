@@ -112,6 +112,9 @@ module.exports = async ({teacher, student, lessonId, taskId, db: injected}) => {
     assert(!denied.ok());
     const another=await db.lessonInstance.create({data:{teacherId,studentId:isolated.id,startsAt:new Date(),templateId:secret.id}});
     assert.equal((await student.request.get("/class/"+another.id)).status(),404);
+    const replaced=await teacher.request.post("/api/class/"+unissued.id+"/act",{data:{type:"template",templateId:next.id,prev:"paused"}});
+    assert.equal(replaced.status(),200);
+    assert.equal(await db.materialAccess.count({where:{studentId,templateId:secret.id}}),0);
     console.log("PASS explicit show, two groups, denied foreign lesson and student pin");
   }finally{if(!injected)await db.$disconnect()}
 };
