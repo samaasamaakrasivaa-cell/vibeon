@@ -64,10 +64,15 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   if (!teacherUser) notFound();
   // урок не выбран — остаётся закреплённый в прошлый раз у этого ученика (у группы — у группы); учитель сменит его кнопкой «Другой урок»
   let templateId = host.templateId;
-  if (!templateId && (host.groupId || host.studentId)) {
+  if (acc.role === "teacher" && !preview && !templateId && (host.groupId || host.studentId)) {
     const who = host.groupId ? { groupId: host.groupId } : { studentId: host.studentId, groupId: null };
-    const prev = (await db.lessonInstance.findFirst({ where: { ...who, templateId: { not: null }, startsAt: { lte: host.startsAt } }, orderBy: { startsAt: "desc" }, select: { templateId: true } }))
-      ?? (await db.lessonInstance.findFirst({ where: { ...who, templateId: { not: null } }, orderBy: { startsAt: "desc" }, select: { templateId: true } }));
+    const prev = await db.lessonInstance.findFirst({
+      where: { ...who, teacherId: teacherUser.id, status: { not: "CANCELLED" },
+        startsAt: { lte: new Date(Math.min(host.startsAt.getTime(), Date.now())) },
+        template: { unit: { course: { teacherId: teacherUser.id } },
+          AND: slot.flatMap(m => m.studentId ? [{ recipients: { some: { studentId: m.studentId } } }] : []) } },
+      orderBy: { startsAt: "desc" }, select: { templateId: true },
+    });
     const inherited = prev?.templateId;
     if (inherited) {
       const slotIds = slot.map((x) => x.id);
@@ -218,7 +223,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     return [[member.studentId, cards] as const];
   }));
   const visibleTasks = role === "teacher" ? tasks : tasks.filter((task) =>
-    !task.options?.teacherOnly && (task.section !== "homework" || assigned.has(task.id)),
+    !task.options?.teacherOnly && !task.hidden &&
+    (task.section !== "lesson" || !live.hidden?.includes(task.id) || assigned.has(task.id)) &&
+    (task.section !== "homework" || assigned.has(task.id)),
   ).map((task) => !task.options?.teacherKey && !task.options?.help?.hidden ? task : {
     ...task, options: { ...task.options, teacherKey: undefined, help: task.options?.help?.hidden ? undefined : task.options?.help },
   });
@@ -434,7 +441,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         durationMin: host.durationMin, status: host.status, goal: roadmap?.goal ?? null,
         templates: templates.map((x) => ({ id: x.id, label: `${x.unit.course.title} · ${x.unit.title} · ${x.title}` })),
         // «Другой урок»: курсы учителя по разделам; курсы, по которым уже занимались с этим учеником (группой), — первыми
-        picker: role === "teacher" ? {
+        picker: role === "teacher" ? { groupId: host.groupId,
           courses: [...new Map(templates.map((x) => [x.unit.course.id, x.unit.course])).values()].map((c) => ({
             id: c.id, title: c.title, cover: c.cover ?? null,
             units: [...new Map(templates.filter((x) => x.unit.courseId === c.id).map((x) => [x.unit.id, x.unit])).values()].map((u) => ({

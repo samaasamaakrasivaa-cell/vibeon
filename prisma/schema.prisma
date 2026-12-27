@@ -149,6 +149,7 @@ enum PayType {
 }
 
 model Student {
+  materials MaterialAccess[]
   id              String        @id @default(cuid())
   userId          String?       @unique
   teacherId       String
@@ -361,6 +362,7 @@ model Unit {
 }
 
 model LessonTemplate {
+  recipients MaterialAccess[]
   id         String           @id @default(cuid())
   unitId     String
   title      String
@@ -1060,4 +1062,31 @@ model LessonSummary {
 
   @@unique([lessonInstanceId, studentId])
   @@index([studentId])
+}
+
+/// The teacher grants a material to individual recipients, even in a group.
+model MaterialAccess {
+  studentId String
+  templateId String
+  source String
+  openedAt DateTime @default(now())
+  progress String?
+  student Student @relation(fields:[studentId],references:[id],onDelete:Cascade)
+  template LessonTemplate @relation(fields:[templateId],references:[id],onDelete:Cascade)
+  attempts MaterialAttempt[]
+  @@id([studentId, templateId])
+  @@index([templateId])
+}
+
+/// Independent work never mutates Answer, Homework or LessonInstance.
+model MaterialAttempt {
+  studentId String
+  templateId String
+  taskId String
+  revision String
+  version Int
+  payload Json
+  savedAt DateTime @default(now())
+  access MaterialAccess @relation(fields:[studentId,templateId],references:[studentId,templateId],onDelete:Cascade)
+  @@id([studentId,templateId,taskId,revision,version])
 }

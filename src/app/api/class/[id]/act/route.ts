@@ -1,3 +1,4 @@
+import { pinAccess } from "@/lib/materials/access";
 import { resetDifficulty } from "@/lib/class/difficulty-store";
 import { materialAnswerOn, materialWriting } from "@/lib/tasks/image-answer";
 import { isArchivedMaterial } from "@/lib/tasks/archived-material";
@@ -1189,10 +1190,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // что с прежним уроком: «пройден» или «не закончен — вернёмся»; выбранный урок — снова в работе
       const owner = host.groupId ? `g:${host.groupId}` : host.studentId ? `s:${host.studentId}` : null;
       const prev = body.prev === "done" || body.prev === "paused" ? body.prev : null;
-      await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
-        await preserveHomeworkBeforeTemplateChange(tx, slotIds, t.id, user.id);
+      const switched = await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
+        await restoreArchivedHomework(tx, slotIds);
         // preserveHomeworkBeforeTemplateChange holds the row locks until commit.
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true, live: true } });
+        if (body.previousId !== undefined && (body.previousId !== current.templateId ||
+          body.previousPin !== ((current.live as LiveState)?.templatePinnedAt ?? 0))) return false;
+        await preserveHomeworkBeforeTemplateChange(tx, slotIds, t.id, user.id);
+        await pinAccess(tx, user.id, slotIds, t.id, current.templateId, prev);
         if (owner && prev && current.templateId && current.templateId !== t.id) {
           await tx.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: current.templateId } }, create: { owner, templateId: current.templateId, state: prev }, update: { state: prev } });
         }
@@ -1203,7 +1208,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await tx.lessonInstance.update({ where: { id: host.id }, data: { live: json({ ...live, templatePinnedAt }) } });
         }
         await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: t.id } });
+        return true;
       }));
+      if (!switched) return NextResponse.json({ ok: false, error: "pin changed" }, { status: 409 });
       publish(ch, "reload", { templateChanged: true });
       return NextResponse.json({ ok: true });
     }

@@ -16,7 +16,13 @@ export async function classAccess(lessonId: string, user: User) {
   const group = !!lesson.slotId;
   if (user.role === "TEACHER" && lesson.teacherId === user.id) return { lesson, host, slot, group, role: "teacher" as const, own: null };
   const own = slot.find((x) => x.student?.userId === user.id);
-  if (user.role === "STUDENT" && own) return { lesson: own, host, slot, group, role: "student" as const, own };
+  if (user.role === "STUDENT" && own && own.student?.teacherId === host.teacherId) {
+    if (host.templateId && own.studentId && !(own.status === "DONE" && own.startsAt <= new Date()) &&
+        !own.startedAt && !await db.materialAccess.findUnique({ where: {
+          studentId_templateId: { studentId: own.studentId, templateId: host.templateId },
+        }, select: { studentId: true } })) return null;
+    return { lesson: own, host, slot, group, role: "student" as const, own };
+  }
   return null;
 }
 
