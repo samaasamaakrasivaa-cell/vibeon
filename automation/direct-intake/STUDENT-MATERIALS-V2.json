@@ -8,9 +8,10 @@
     "base_sha": "69480c04e79ae162ec3d453337ab724212399cf1",
     "branch": "codex/student/materials-v2",
     "head_sha": "a98b2323e9cd75a217ca354704eee68c6a4359f7",
-    "next": "Сверка Tech Lead и последовательный выпуск через основной канал",
+    "merge_sha": "895c8c58c8fcba45f3ab4545f3ef72633f255de6",
+    "next": "CD #52187635909 заблокирован. Отдельный PR #680 d32990ae5ba272f534d826b232c0c20fca78a546 · CI 52189776504 · независимая проверка перед выпуском.",
     "pr": 666,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 52186518835
   },
   "release": null,
