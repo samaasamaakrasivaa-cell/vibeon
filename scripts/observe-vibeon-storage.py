@@ -100,6 +100,52 @@ def alias_evidence(digest, revision, tags, digests, labels, docker):
         return result
     return result
 
+# Explicitly scoped to the eight previously observed, registered VibeOn code images.
+# Reporting does not authorize deletion or modify the retention guard.
+SCOPED_IMAGE_IDS = frozenset({
+    "sha256:44250c9ec409923906e9a1751dfe686e5d15dcbce7476a52fbbc1d487ed3123e",
+    "sha256:481b4a60097a1a6e88a4fb50baf1662aa1a4e395f4533c6ef6ed467f1ae1b3cd",
+    "sha256:7aca5f50e4ef831b2b22fc695dfdaa0e873ca319cdd606f818a0b97662afdc8e",
+    "sha256:9882dc04ced98668d2522520ad9c2a321434070dc53555fcf6b67865db6b2b84",
+    "sha256:cbfefcc85d744d7f30e71e527d4641102251084640770462615bd0b4c0c02753",
+    "sha256:d38aabf3b56a70dc233db28388582684d8f974afe5a9e6847d88d4e3792ec2de",
+    "sha256:d8b5fbb36642a9da890e1996d9a9862ec2c395f59091566dc579269f838cb414",
+    "sha256:de2fea79592053de51777813356b67c93d43423cff17dc2ddc47eb47af200002",
+})
+def scoped_reference_report(d, tags, digests, docker):
+    """Return exact VibeOn or Docker-internal reference names only.
+
+    Unknown names are never emitted or resolved. All references below
+    have already been returned by inspecting this exact registered image.
+    """
+    report = {"refs": [], "all_scoped": False, "all_resolve_to_image": False}
+    refs = list(dict.fromkeys((tags or []) + (digests or [])))
+    def accepted(ref):
+        # Explicit canonical VibeOn repositories, including Docker's
+        # library qualification, and internal image-ID reference names.
+        if re.fullmatch(r"(?:docker\.io/library/|library/)?vibeon(?:[-_][a-z0-9]+)*:(?:[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127})", ref):
+            return "vibeon_name"
+        if re.fullmatch(r"(?:docker\.io/library/|library/)?vibeon(?:[-_][a-z0-9]+)*@sha256:[0-9a-f]{64}", ref):
+            return "vibeon_digest"
+        if re.fullmatch(r"ghcr\.io/samaasamaakrasivaa-cell/vibeon(?::[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})", ref):
+            return "vibeon_registry"
+        if ref == d or re.fullmatch(r"(?:moby-dangling@|sha256@)sha256:[0-9a-f]{64}", ref):
+            return "docker_internal"
+        return None
+    for ref in refs:
+        kind = accepted(ref)
+        report["refs"].append({"kind": kind or "unrecognized", "ref": ref if kind else None})
+    if not refs or any(row["kind"] == "unrecognized" for row in report["refs"]):
+        return report
+    report["all_scoped"] = True
+    try:
+        report["all_resolve_to_image"] = all(
+            docker("image", "inspect", "--format", "{{.Id}}", ref) == d for ref in refs
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, TypeError):
+        pass
+    return report
+
 def classify_image(d, docker, inspect_image, protected, history, unique):
     # A failed or ambiguous individual image is never a deletion candidate.
     # Report only allowlisted reasons; do not log exceptional host metadata.
@@ -140,6 +186,8 @@ def classify_image(d, docker, inspect_image, protected, history, unique):
     # If size is unavailable, still explain protected/unregistered rows,
     # but never nominate an image for deletion without a measured size.
     row["classification"] = ("unclassified_size" if reason == "eligible_exact_retained_tag" and row["logical_bytes"] is None else reason)
+    if d in SCOPED_IMAGE_IDS and reason == "extra_or_missing_tag" and not containers:
+        row["scoped_reference_report"] = scoped_reference_report(d, tags, digests, docker)
     return row
 
 def unique_sizes(lines, image_ids):

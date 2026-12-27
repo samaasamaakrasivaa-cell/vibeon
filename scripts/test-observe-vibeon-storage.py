@@ -86,6 +86,25 @@ class StorageAuditTest(unittest.TestCase):
         self.assertIn("unknown",evidence["digest_families"])
         self.assertIsNone(a.alias_evidence(d,rev,[retained,"unrelated:latest"],refs,labels,inspect)["exact_tag_pair"])
 
+    def test_scoped_reference_report_never_resolves_external_names(self):
+        d = "sha256:"+"1"*64
+        names = ["vibeon-retained:sha256-"+"1"*64, "docker.io/library/vibeon-release:"+"2"*40]
+        refs = ["vibeon-retained@sha256:"+"3"*64, "moby-dangling@sha256:"+"3"*64]
+        calls = []
+        def inspect(*args):
+            calls.append(args[-1])
+            return d
+        good = a.scoped_reference_report(d,names,refs,inspect)
+        self.assertTrue(good["all_scoped"] and good["all_resolve_to_image"])
+        self.assertEqual(calls,names+refs)
+        self.assertFalse(a.scoped_reference_report(d,names,refs,lambda *_:"different")["all_resolve_to_image"])
+        calls.clear()
+        bad = a.scoped_reference_report(d,names+["foreign:latest"],refs,inspect)
+        self.assertFalse(bad["all_scoped"])
+        self.assertEqual(calls,[])
+        self.assertNotIn("foreign",str(bad))
+        self.assertEqual(len(a.SCOPED_IMAGE_IDS),8)
+
     def test_only_target_image_size(self):
         d = "sha256:"+"a"*64
         data = "Images space usage:\nREPOSITORY TAG IMAGE ID CREATED SIZE SHARED SIZE UNIQUE SIZE CONTAINERS\nvibeon-retained test aaaaaaaaaaaa 2 days ago 1.5GB 1.1GB 400MB 0\nother unknown bbbbbbbbbbbb 6 days ago 3GB 1GB 2GB 0\nContainers space usage:\n"
