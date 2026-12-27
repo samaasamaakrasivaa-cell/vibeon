@@ -1,10 +1,15 @@
 {
   "claim_id": "c7c54cd4adad2b45be5dcdd21da494cd",
   "handoff": null,
-  "issue": null,
+  "issue": 667,
   "key": "DIRECT-CLASSROOM-SYNC-LOG-DEC27",
   "owner": "live-classroom-06",
-  "progress": null,
+  "progress": {
+    "base_sha": "a03bcbe628f650da1e71bebf89fc63d17a6e0c26",
+    "branch": "codex/live-classroom/667-room-journal",
+    "next": "Implement scoped class transport diagnostics",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
