@@ -104,6 +104,19 @@ class StorageAuditTest(unittest.TestCase):
         self.assertEqual(calls,[])
         self.assertNotIn("foreign",str(bad))
         self.assertEqual(len(a.SCOPED_IMAGE_IDS),8)
+        scoped = sorted(a.SCOPED_IMAGE_IDS)[0]
+        calls.clear()
+        unknown = "legacy/release:example"
+        invalid = "https://user:password@host"
+        report = a.scoped_reference_report(scoped,[unknown,invalid],[],inspect)
+        self.assertFalse(report["all_scoped"] or report["all_resolve_to_image"])
+        self.assertEqual(calls,[])
+        self.assertNotIn(unknown,str(report))
+        self.assertNotIn("password",str(report))
+        self.assertEqual(len(report["refs"][0]["sealed_ref"]),512)
+        self.assertIsNone(report["refs"][1]["sealed_ref"])
+        self.assertNotIn("sealed_ref",str(a.scoped_reference_report(d,[unknown],[],inspect)))
+        self.assertNotEqual(a.sealed_review_ref(unknown),a.sealed_review_ref(unknown))
 
     def test_only_target_image_size(self):
         d = "sha256:"+"a"*64

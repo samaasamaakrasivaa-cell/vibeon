@@ -1,4 +1,5 @@
 """VibeOn-only read-only disk inventory. Never removes or changes anything."""
+import base64
 import json
 import os
 import re
@@ -112,11 +113,38 @@ SCOPED_IMAGE_IDS = frozenset({
     "sha256:d8b5fbb36642a9da890e1996d9a9862ec2c395f59091566dc579269f838cb414",
     "sha256:de2fea79592053de51777813356b67c93d43423cff17dc2ddc47eb47af200002",
 })
-def scoped_reference_report(d, tags, digests, docker):
-    """Return exact VibeOn or Docker-internal reference names only.
+# One-time owner-authorized review of name metadata. The repository is public:
+# unknown references are encrypted to the reviewer's ephemeral local key, never
+# printed in clear text, never looked up or used to make deletion decisions.
+SCOPED_REVIEW_PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAu3u5IZ7bP3wkMuBkzC7h\n2t61lSTzkz0MJ6tHqBbgaAt3xUBTIL3aAqlQs59uXbyrSckNiqIrOKSSbD3wheOT\nMsmj6NooUGSZufS8LsDv8u1+0AqEU8pQZbMP8F9E/iKKk0+OXr2QezNe7fSpPsdt\n/D5uY5e1pzU2Nq1n3YZl+J82Z++jESvazhJKEwvtG+79Yxg3o8Eu7lHjOyZFdqKl\n8SoawdRFXbtgnr7QbIej6FntjDciMnccIMYn7WKgBSQBSduAgD5ySObi4zN8ih0i\noRzXuMYt7qgR85Q/F/88LUbYZkIAsX5WV7GzZmouT/tferesuLt2XJjB6oXt/dQu\n/FoBY3zOOufdhN02ARrsUC+COcRQKBPZ7++gt/ap/pIuveSXpdjFc9xLvkKNEEHX\nm9u/qhWIC4Uop9xXT8Bpa4xfo4bAORGpVwEH9DhOrk/d6RRBQYDiUIOa6bvuf8Ak\nrWkfmRhELQXCdK3dRGmOc3I62CpYDYutSO3VYongHNrtAgMBAAE=\n-----END PUBLIC KEY-----\n".encode("ascii")
 
-    Unknown names are never emitted or resolved. All references below
-    have already been returned by inspecting this exact registered image.
+def sealed_review_ref(ref):
+    if len(ref) > 256 or not re.fullmatch(
+        r"(?:[a-z0-9][a-z0-9._-]*(?::[0-9]{1,5})?/)*[a-z0-9][a-z0-9._-]*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})", ref):
+        return None
+    try:
+        fd = os.memfd_create("vibeon-review-public-key", os.MFD_CLOEXEC)
+        try:
+            os.write(fd, SCOPED_REVIEW_PUBLIC_KEY)
+            os.lseek(fd, 0, os.SEEK_SET)
+            sealed = subprocess.run(
+                ["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", f"/proc/self/fd/{fd}",
+                 "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256",
+                 "-pkeyopt", "rsa_mgf1_md:sha256"], input=ref.encode("ascii"),
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True, pass_fds=(fd,),
+            ).stdout
+            if len(sealed) != 384:
+                return None
+            return base64.b64encode(sealed).decode("ascii")
+        finally:
+            os.close(fd)
+    except (OSError, subprocess.SubprocessError, ValueError, UnicodeError):
+        return None
+
+def scoped_reference_report(d, tags, digests, docker):
+    """Name metadata from inspected images; unknown names are sealed only for the eight approved IDs.
+
+    Unknown names are never printed in clear text, resolved or deemed eligible.
     """
     report = {"refs": [], "all_scoped": False, "all_resolve_to_image": False}
     refs = list(dict.fromkeys((tags or []) + (digests or [])))
@@ -134,7 +162,10 @@ def scoped_reference_report(d, tags, digests, docker):
         return None
     for ref in refs:
         kind = accepted(ref)
-        report["refs"].append({"kind": kind or "unrecognized", "ref": ref if kind else None})
+        entry = {"kind": kind or "unrecognized", "ref": ref if kind else None}
+        if not kind and d in SCOPED_IMAGE_IDS:
+            entry["sealed_ref"] = sealed_review_ref(ref)
+        report["refs"].append(entry)
     if not refs or any(row["kind"] == "unrecognized" for row in report["refs"]):
         return report
     report["all_scoped"] = True
