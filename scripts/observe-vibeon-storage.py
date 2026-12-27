@@ -435,6 +435,23 @@ def live_counts():
         raise ValueError("history count invalid")
     return dict(zip(("lessons","done_lessons","answers","teacher_reviews","homework","templates","tasks"),map(int,counts)))
 
+def inventory_scope(cleanup, docker, protected):
+    # Scoped retirement must not inspect or depend on any image outside the
+    # explicit eight targets. Recovery images are checked separately before
+    # and throughout the operation; broad inventory remains read-only.
+    if cleanup:
+        return set(SCOPED_IMAGE_IDS), {}
+    tagged = docker("image", "ls", "--no-trunc", "--quiet", "--filter", "reference=vibeon-retained:*").splitlines()
+    labelled = docker("image", "ls", "--no-trunc", "--quiet", "--filter", "label=io.vibeon.recipe-revision").splitlines()
+    observed = set(tagged)|set(labelled)|protected
+    if not all(DIGEST.fullmatch(i) for i in observed):
+        raise ValueError("image inventory malformed")
+    try:
+        unique = unique_sizes(docker("system", "df", "-v", timeout=45), observed)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        unique = {}
+    return observed, unique
+
 def inspect(cleanup=False):
     # Workspace's deployed and previously reviewed release tooling. No new credentials,
     # DB writes, filesystem writes, Docker changes, or live-user content are read.
@@ -486,15 +503,7 @@ def inspect(cleanup=False):
         history = {r["image"]: r["sha"] for r in history_rows}
         if len(history) != len(history_rows) or not all(DIGEST.fullmatch(i) and SHA.fullmatch(v) for i,v in history.items()):
             raise ValueError("release history malformed")
-        tagged = docker("image", "ls", "--no-trunc", "--quiet", "--filter", "reference=vibeon-retained:*").splitlines()
-        labelled = docker("image", "ls", "--no-trunc", "--quiet", "--filter", "label=io.vibeon.recipe-revision").splitlines()
-        observed = set(tagged)|set(labelled)|protected
-        if not all(DIGEST.fullmatch(i) for i in observed):
-            raise ValueError("image inventory malformed")
-        try:
-            unique = unique_sizes(docker("system", "df", "-v", timeout=45), observed)
-        except (OSError, subprocess.SubprocessError, UnicodeError):
-            unique = {}
+        observed, unique = inventory_scope(cleanup, docker, protected)
         phase("image_classification")
         rows = []
         for d in sorted(observed):
@@ -515,8 +524,12 @@ def inspect(cleanup=False):
             phase("scoped_cleanup_guards")
             if set(SCOPED_CLEANUP_TARGETS) != SCOPED_IMAGE_IDS or not SCOPED_IMAGE_IDS <= observed:
                 raise ValueError("scope_mismatch")
-            if classification_errors or counts != recovered_counts:
-                raise ValueError("history_or_inventory_mismatch")
+            if classification_errors:
+                raise ValueError("scoped_inventory_mismatch")
+            if counts != recovered_counts:
+                print(json.dumps({"status":"scoped_history_mismatch","live_counts":counts,
+                                  "backup_counts":recovered_counts}, sort_keys=True), flush=True)
+                raise ValueError("history_changed_since_backup")
             now = datetime.datetime.now(datetime.timezone.utc)
             if not backups[0].timestamp <= now <= backups[0].timestamp + datetime.timedelta(hours=24):
                 raise ValueError("backup_not_fresh")
@@ -568,7 +581,7 @@ if __name__ == "__main__":
         print(json.dumps(inspect(cleanup=sys.argv[1:] == ["--cleanup-scoped-legacy"]),sort_keys=True))
     except Exception as error:
         # Only fixed guard codes; arbitrary host metadata is never emitted.
-        safe = {"protected_or_unregistered","image_identity","invalid_references","duplicate_or_missing_reference","references_changed_after_first_removal","references_changed","reference_identity","container_reference","plan_changed","removal_unconfirmed","scope_mismatch","history_or_inventory_mismatch","backup_not_fresh","release_changed","persistent_volume_changed","backup_changed","retention_changed","recovery_image_missing","postcheck_failed"}
+        safe = {"protected_or_unregistered","image_identity","invalid_references","duplicate_or_missing_reference","references_changed_after_first_removal","references_changed","reference_identity","container_reference","plan_changed","removal_unconfirmed","scope_mismatch","scoped_inventory_mismatch","history_changed_since_backup","backup_not_fresh","release_changed","persistent_volume_changed","backup_changed","retention_changed","recovery_image_missing","postcheck_failed"}
         reason = str(error) if isinstance(error, ValueError) and str(error) in safe else "guard_or_docker_failure"
         print(json.dumps({"status":"unavailable","phase":PHASE,"reason":reason}, sort_keys=True))
         sys.exit(1)
