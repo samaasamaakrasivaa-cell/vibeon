@@ -1,3 +1,4 @@
+import { resetDifficulty } from "@/lib/class/difficulty-store";
 import { materialAnswerOn, materialWriting } from "@/lib/tasks/image-answer";
 import { isArchivedMaterial } from "@/lib/tasks/archived-material";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
@@ -381,11 +382,36 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           Object.values(body.value).every((v) => typeof v === "string")) ? { studentId: sid, task } : undefined, opened));
     }
     // ── общие заметки урока ученика: пишут и ученик, и учитель; у каждого ученика группы — свои
-    case "snote": {
-      if (!tg?.studentId) return bad("student");
-      const text = str(body.text, 6000);
-      await db.lessonInstance.update({ where: { id: tg.id }, data: { studentNote: text || null } });
-      publish(ch, "snote", { sid: tg.studentId, text, by });
+    case "snote":
+    case "note": {
+      // A new login in a second tab must not redirect a buffered write.
+      if (body.actorId !== undefined && body.actorId !== by) return bad("session");
+      const broadcast = teacher && body.type === "note";
+      const target = broadcast ? host : tg;
+      if (!target || (!broadcast && !target.studentId)) return bad("student");
+      const text = str(body.text, body.type === "note" ? 4000 : 6000);
+      const field = broadcast ? "note" : "studentNote";
+      // Compare and write in ONE statement. A delayed retry must not replace
+      // someone else's work. Older open clients can still omit the base.
+      const base = typeof body.base === "string" ? body.base : undefined;
+      const result = await db.$transaction(async tx => {
+        const changed = await tx.lessonInstance.updateMany({
+          where: { id: target.id, ...(base === undefined ? {} : base ? { [field]: base } : { OR: [{ [field]: null }, { [field]: "" }] }) },
+          data: { [field]: text || null },
+        });
+        if (!changed.count) {
+          const row = await tx.lessonInstance.findUniqueOrThrow({ where: { id: target.id }, select: { note: true, studentNote: true } });
+          return { current: row[field] ?? "" };
+        }
+        if (broadcast && slotIds.length > 1)
+          await tx.lessonInstance.updateMany({ where: { id: { in: slotIds, not: host.id } }, data: { note: text || null } });
+        return null;
+      });
+      if (result && result.current !== text) return NextResponse.json({ ok: false, ...result }, { status: 409 });
+      if (!result) {
+        if (broadcast) publish(ch, "note", { who: role, text, by });
+        else publish(ch, "snote", { sid: target.studentId, text, by });
+      }
       return NextResponse.json({ ok: true });
     }
     // ── «Сбросить ответы» задания: одному ученику (studentId) или всем ученикам занятия
@@ -411,6 +437,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         // the individual retry path, which keeps every previous pass intact.
         if (buttonTest(task) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
         await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
+        for (const id of ids) await resetDifficulty(tx, user.id, id, taskId);
         return true;
       });
       if (!reset) return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
@@ -867,13 +894,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await db.message.updateMany({ where: { ...where, studentId: lesson.studentId! }, data });
       const row = await db.message.findFirst({ where: scope });
       return row && (body.type === "chatDel" || !row.deletedAt) ? out(row) : bad("message");
-    }
-    case "note": {
-      const text = str(body.text, 4000);
-      if (teacher) await db.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { note: text || null } });
-      else await db.lessonInstance.update({ where: { id: lesson.id }, data: { studentNote: text || null } });
-      publish(ch, "note", { who: role, text });
-      return NextResponse.json({ ok: true });
     }
     // ── «Мне непонятно» → вопрос учителю
     // ученик указывает учителю на задание («посмотрите сюда»): у учителя задание мигает, сверху — кто указал

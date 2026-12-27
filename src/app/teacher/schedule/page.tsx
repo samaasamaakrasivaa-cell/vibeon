@@ -81,13 +81,13 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     const n = l.student.name.trim();
     return (firstCount.get(n.toLowerCase()) ?? 0) > 1 && l.student.lastName ? `${n} ${l.student.lastName.trim().charAt(0).toUpperCase()}.` : n;
   };
-  const lessons: GridLesson[] = oneScheduledSlot(rows).map((l) => {
+  const lessons: (GridLesson & { started: boolean })[] = oneScheduledSlot(rows).map((l) => {
     const end = new Date(l.startsAt.getTime() + l.durationMin * 60000);
     const day = Math.round((dayStart(isoDay(l.startsAt, tz), tz).getTime() - from.getTime()) / 864e5);
     return {
       id: l.id, day, startMin: minutesOfDay(l.startsAt, tz), dur: l.durationMin, status: l.status, who: lessonWho(l),
       isTrial: l.isTrial, isGroup: !!l.group, note: l.note, date: isoDay(l.startsAt, tz), start: hhmm(l.startsAt, tz), end: hhmm(end, tz),
-      weekly: !!l.seriesId, past: end <= now, studentId: l.studentId, charged: l.charged, moved: !!l.movedFrom, price: displayPrice(l),
+      weekly: !!l.seriesId, started: l.startsAt <= now, past: end <= now, studentId: l.studentId, charged: l.charged, moved: !!l.movedFrom, price: displayPrice(l),
       hw: hwOf.get(l.id) ?? null,
       analysisLessonId: l.status === "DONE" ? (l.slotId ? slotAnalysis.get(l.slotId) : l.student?.teacherId === me.id ? l.id : undefined) : undefined,
       short: l.slotId ? undefined : shortOf(l),

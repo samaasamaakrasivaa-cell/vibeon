@@ -4,8 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } 
 import { liveWriteDelay } from "@/lib/class/live-write";
 import type { ClassData } from "./ClassRoom";
 
-type Save = (sid: string, text: string, keepalive: boolean) => Promise<{ ok?: boolean }>;
-export type NoteState = "" | "saving" | "error" | "saved" | "conflict";
+export const TEACHER_NOTE = "$teacher";
+type Save = (sid: string, text: string, base: string, keepalive: boolean) => Promise<{ ok?: boolean; current?: string }>;
+export type NoteState = "" | "draft" | "saving" | "error" | "saved" | "conflict";
 type Note = {
   text: string;
   confirmed: string;
@@ -16,9 +17,10 @@ type Note = {
 };
 
 function snapshot(d: ClassData): Record<string, string> {
-  if (d.group && d.role === "teacher")
-    return Object.fromEntries(d.group.members.map(m => [m.sid, d.byStudent?.[m.sid]?.note ?? ""]));
-  return { [d.student?.id ?? "_"]: d.studentNote ?? "" };
+  const shared = d.group && d.role === "teacher"
+    ? Object.fromEntries(d.group.members.map(m => [m.sid, d.byStudent?.[m.sid]?.note ?? ""]))
+    : { [d.student?.id ?? "_"]: d.studentNote ?? "" };
+  return { ...shared, [TEACHER_NOTE]: d.note ?? "" };
 }
 
 // A shared note belongs to the lesson instance, even if the teacher pins a
@@ -34,25 +36,32 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
     if (d.preview) return;
     try {
       if (note.state === "saved") sessionStorage.removeItem(key(sid));
-      else sessionStorage.setItem(key(sid), JSON.stringify({ base: note.confirmed, text: note.text }));
+      else sessionStorage.setItem(key(sid), JSON.stringify({ base: note.confirmed, text: note.text, state: note.state }));
     } catch { /* Keep retrying in memory if storage is unavailable. */ }
   }, [key, d.preview]);
 
   const flush = useCallback(function flush(sid: string, keepalive = false) {
     const note = store.get(sid);
     if (!note || (note.state !== "saving" && note.state !== "error")) return;
-    if (note.inFlight !== undefined && !keepalive) return;
+    if (note.inFlight !== undefined) return;
     clearTimeout(note.timer);
     note.timer = undefined;
     note.started = undefined;
     const text = note.text;
     note.inFlight = text;
-    void save(sid, text, keepalive).then(result => {
+    void save(sid, text, note.confirmed, keepalive).then(result => {
       if (store.get(sid) !== note || note.inFlight !== text) return;
       note.inFlight = undefined;
       if (note.state === "conflict") return;
+      if (typeof result.current === "string") {
+        note.confirmed = result.current;
+        note.state = note.text === result.current ? "saved" : "conflict";
+        persist(sid, note);
+        redraw();
+        return;
+      }
       if (result.ok) note.confirmed = text;
-      if (note.text !== text) {
+      if (note.text !== text || note.state === "draft") {
         persist(sid, note);
         if (!note.timer) flush(sid);
         return;
@@ -66,15 +75,15 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
   const receive = useCallback((sid: string, text: string) => {
     const note = store.get(sid);
     if (!note || text === note.confirmed) return;
-    if (note.state === "saving" || note.state === "error" || note.state === "conflict") {
+    if (note.state === "draft" || note.state === "saving" || note.state === "error" || note.state === "conflict") {
       if (text === note.inFlight) return;
       note.state = text === note.text ? "saved" : "conflict";
-      if (note.state === "saved") persist(sid, note);
     } else {
       note.text = text;
       note.state = "";
     }
     note.confirmed = text;
+    if (note.state) persist(sid, note);
     redraw();
   }, [persist, store]);
 
@@ -86,7 +95,7 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
     }
     for (const [sid, text] of Object.entries(server)) {
       if (store.has(sid)) {
-        if (previous.current[sid] !== text) receive(sid, text);
+        if (d.preview && previous.current[sid] !== text) receive(sid, text);
         continue;
       }
       const note: Note = { text, confirmed: text, state: "" };
@@ -98,7 +107,8 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
         if (draft.text === text) sessionStorage.removeItem(key(sid));
         else {
           note.text = draft.text;
-          note.state = draft.base === text ? "error" : "conflict";
+          note.state = draft.base !== text || draft.state === "conflict" ? "conflict"
+            : draft.state === "draft" ? "draft" : "error";
           redraw();
         }
       } catch { /* Invalid session data cannot block the room. */ }
@@ -133,8 +143,9 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
     const note = store.get(sid);
     if (!note) return;
     note.text = text;
-    note.state = "saving";
+    note.state = sid === TEACHER_NOTE ? "draft" : "saving";
     persist(sid, note);
+    if (sid === TEACHER_NOTE) { redraw(); return; }
     const now = performance.now();
     note.started ??= now;
     clearTimeout(note.timer);
@@ -142,5 +153,13 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
     redraw();
   };
   const value = (sid: string) => store.get(sid)?.text ?? server[sid] ?? "";
-  return { value, receive, change, state: (sid: string) => store.get(sid)?.state ?? "" };
+  const commit = () => {
+    const note = store.get(TEACHER_NOTE);
+    if (note?.state !== "draft") return;
+    note.state = "saving";
+    persist(TEACHER_NOTE, note);
+    redraw();
+    flush(TEACHER_NOTE);
+  };
+  return { value, receive, change, commit, state: (sid: string) => store.get(sid)?.state ?? "" };
 }

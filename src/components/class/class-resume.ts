@@ -10,6 +10,7 @@ type Place = {
   rubric: string | null;
   index: number;
   viewer: string;
+  taskView?: Record<string, string>;
   note: string;
   learner?: string;
   target?: string;
@@ -71,6 +72,10 @@ export function useClassResume(d: ClassData, place: Omit<Place, "index">, restor
         restore({
           ...saved,
           rubric: d.rubrics.some(r => r.id === saved.rubric) ? saved.rubric : nearest(saved.index),
+          taskView: d.role === "teacher" && d.group && saved.taskView
+            ? Object.fromEntries(Object.entries(saved.taskView).filter(([task, sid]) =>
+              (sid === "" || member(sid)) && d.tasks.some(t => t.id === task && t.section === "lesson")))
+            : undefined,
           viewer: member(saved.viewer) ? saved.viewer : place.viewer,
           note: member(saved.note) || (d.group && saved.note === "*") ? saved.note : place.note,
           learner: member(saved.learner) ? saved.learner : undefined,

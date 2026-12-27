@@ -1,11 +1,12 @@
 import "server-only";
+import { createHash } from "node:crypto";
 
 // Шина событий класса в памяти процесса. Один контейнер приложения — одна шина.
 // Для нескольких экземпляров приложения шину переводят на Redis pub/sub (REDIS_URL) без изменения интерфейса.
 type Listener = (event: string, data: unknown) => void;
-type Bus = { subs: Map<string, Set<Listener>>; presence: Map<string, Map<string, Set<string>>> };
+type Bus = { epoch: string; subs: Map<string, Set<Listener>>; presence: Map<string, Map<string, Set<string>>> };
 const g = globalThis as unknown as { __bus?: Bus };
-const bus = (g.__bus ??= { subs: new Map(), presence: new Map() });
+const bus = (g.__bus ??= { epoch: crypto.randomUUID(), subs: new Map(), presence: new Map() });
 
 export function subscribe(channel: string, fn: Listener) {
   let set = bus.subs.get(channel);
@@ -47,4 +48,10 @@ export function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   locks.set(key, settled);
   void settled.then(() => { if (locks.get(key) === settled) locks.delete(key); });
   return next;
+}
+
+// Compare the stream and HTTP read without exposing the group identifier.
+// A surviving stream on a draining process can still emit presence.
+export function roomChannel(host: string) {
+  return createHash("sha256").update(bus.epoch + ":" + host).digest("hex");
 }
