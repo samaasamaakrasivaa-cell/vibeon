@@ -64,6 +64,28 @@ class StorageAuditTest(unittest.TestCase):
             self.assertIsNone(a.known_alias_pair(d,rev,tags,digests,labels))
         self.assertIsNone(a.known_alias_pair(d,rev,[retained,alias],[],{}))
 
+    def test_manifest_digest_resolution_only_for_known_aliases(self):
+        d, rev, recipe = "sha256:"+"a"*64, "b"*40, "c"*40
+        retained = "vibeon-retained:sha256-"+"a"*64
+        alias = "vibeon-delivery:" + rev[:12] + "-" + recipe[:12]
+        labels = {"org.opencontainers.image.revision":rev,"io.vibeon.recipe-revision":recipe}
+        refs = ["vibeon-retained@sha256:"+"d"*64, "vibeon-delivery@sha256:"+"e"*64]
+        seen=[]
+        def inspect(*args):
+            seen.append(args[-1])
+            return d
+        evidence = a.alias_evidence(d,rev,[retained,alias],refs,labels,inspect)
+        self.assertEqual(evidence["exact_tag_pair"], "delivery")
+        self.assertTrue(evidence["digest_refs_verified"])
+        self.assertEqual(seen,refs)
+        self.assertFalse(a.alias_evidence(d,rev,[retained,alias],refs,labels,lambda *_:"other")["digest_refs_verified"])
+        seen.clear()
+        evidence = a.alias_evidence(d,rev,[retained,alias],refs+["foreign/repo@sha256:"+"f"*64],labels,inspect)
+        self.assertFalse(evidence["digest_refs_verified"])
+        self.assertEqual(seen,[])
+        self.assertIn("unknown",evidence["digest_families"])
+        self.assertIsNone(a.alias_evidence(d,rev,[retained,"unrelated:latest"],refs,labels,inspect)["exact_tag_pair"])
+
     def test_only_target_image_size(self):
         d = "sha256:"+"a"*64
         data = "Images space usage:\nREPOSITORY TAG IMAGE ID CREATED SIZE SHARED SIZE UNIQUE SIZE CONTAINERS\nvibeon-retained test aaaaaaaaaaaa 2 days ago 1.5GB 1.1GB 400MB 0\nother unknown bbbbbbbbbbbb 6 days ago 3GB 1GB 2GB 0\nContainers space usage:\n"
