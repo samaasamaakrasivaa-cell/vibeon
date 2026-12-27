@@ -80,6 +80,7 @@ jobs:
           python3 scripts/test-release-preflight.py
           python3 scripts/test-observe-compose.py
           python3 -B scripts/test-observe-vibeon-storage.py
+          python3 -B scripts/bundle-vibeon-storage-audit.py --check
       - name: Exercise Docker metadata parsing on isolated fixtures
         env:
           CD01_REAL_DOCKER: '1'
@@ -222,8 +223,17 @@ jobs:
             # Explicit manual observation only. The fixed script reads VibeOn metadata,
             # rechecks the verified backup and emits aggregate history counts. No cleanup.
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$STORAGE_OBSERVATION" == true ]]; then
-              if ! audit=$(ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 -I -B -' < scripts/observe-vibeon-storage.py 2>/dev/null); then
-                echo 'Detailed VibeOn storage audit unavailable; do not remove anything.' >&2
+              if ! audit=$(python3 -B scripts/bundle-vibeon-storage-audit.py | ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 -I -B -' 2>/dev/null); then
+                STORAGE_AUDIT_FAILURE="$audit" python3 - <<'PY_STORAGE_FAILURE'
+          import json, os
+          phases = {"module_bundle", "release_lock", "release_identity", "persistent_volumes", "backup_receipt", "backup_checksum", "backup_toc", "backup_aggregate_counts", "recovery_images", "retention_inventory", "image_classification", "capacity_budget", "live_aggregate_counts"}
+          try:
+              report = json.loads(os.environ["STORAGE_AUDIT_FAILURE"])
+              phase = report.get("phase") if report.get("status") == "unavailable" else None
+          except (ValueError, TypeError, AttributeError):
+              phase = None
+          print("Detailed VibeOn storage audit stopped at " + (phase if phase in phases else "transport_or_bundle") + "; do not remove anything.")
+          PY_STORAGE_FAILURE
                 exit 1
               fi
               STORAGE_AUDIT="$audit" python3 - <<'PY_STORAGE_AUDIT'
