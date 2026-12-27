@@ -1,10 +1,15 @@
 {
   "claim_id": "ed00230f2143498d7bf30791647ee620",
   "handoff": null,
-  "issue": null,
+  "issue": 660,
   "key": "DIRECT-TEACHER-SCHEDULE-HELD",
   "owner": "teacher-schedule",
-  "progress": null,
+  "progress": {
+    "base_sha": "6b5e057f74a2fb752badd745e09fa096231adf9d",
+    "branch": "codex/teacher/schedule-held-count",
+    "next": "Test both roles and open PR",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
