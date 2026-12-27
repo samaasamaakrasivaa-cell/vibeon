@@ -42,13 +42,36 @@ def eligible_reason(digest, revision, tags, digests, labels, containers, protect
         return "external_digest"
     return "eligible_exact_retained_tag"
 
+def known_alias_pair(digest, revision, tags, digests, labels):
+    """Recognize only tags emitted by checked-in VibeOn delivery code.
+    Read-only evidence; does not change the existing deletion policy.
+    """
+    if not isinstance(labels, dict) or not SHA.fullmatch(revision):
+        return None
+    recipe = str(labels.get("io.vibeon.recipe-revision", ""))
+    if not SHA.fullmatch(recipe):
+        return None
+    retained = "vibeon-retained:sha256-" + digest.removeprefix("sha256:")
+    options = {
+        "delivery": "vibeon-delivery:" + revision[:12] + "-" + recipe[:12],
+        "release": "vibeon-release:" + revision,
+    }
+    if not isinstance(tags, list) or len(tags) != 2:
+        return None
+    for kind, alias in options.items():
+        if set(tags) == {retained, alias}:
+            expected_digests = {"vibeon-retained@" + digest, alias.split(":",1)[0] + "@" + digest}
+            if digests in (None, []) or (isinstance(digests, list) and set(digests) <= expected_digests):
+                return kind
+    return None
+
 def classify_image(d, docker, inspect_image, protected, history, unique):
     # A failed or ambiguous individual image is never a deletion candidate.
     # Report only allowlisted reasons; do not log exceptional host metadata.
     row = {"id": d, "revision": None, "classification": "unclassified",
            "registered": d in history, "container_refs": None, "tag_count": None,
            "all_vibeon_tags": False, "retained_tag": False,
-           "logical_bytes": None, "unique_approx": unique.get(d)}
+           "logical_bytes": None, "unique_approx": unique.get(d), "known_delivery_alias_pair": None, "repo_digest_count": None}
     try:
         size = docker("image", "inspect", "--format", "{{.Size}}", d)
         if size.isdecimal():
@@ -65,6 +88,7 @@ def classify_image(d, docker, inspect_image, protected, history, unique):
             return row
         revision = str((labels or {}).get("org.opencontainers.image.revision", ""))
         row.update(revision=revision if SHA.fullmatch(revision) else None,
+                   known_delivery_alias_pair=known_alias_pair(d, revision, tags, digests, labels), repo_digest_count=len(digests or []),
                    tag_count=len(tags or []), all_vibeon_tags=all(t.split(":",1)[0] in SAFE_TAGS for t in (tags or [])),
                    retained_tag=("vibeon-retained:sha256-" + d.removeprefix("sha256:")) in (tags or []))
     except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, TypeError, RuntimeError):
@@ -241,6 +265,7 @@ def inspect():
         for d in sorted(observed):
             row = classify_image(d, docker, ret.inspect_image, protected, history, unique)
             row.update(live=d == image, previous=d == journal["previous_image"],
+                       pinned=history.get(d) in ret.PINS,
                        rollback=d == journal["rollback_image"], backup_image=d in backup_images)
             rows.append(row)
         classification_errors = sum(row["classification"].startswith("unclassified") for row in rows)
