@@ -9,7 +9,7 @@
     "branch": "codex/teacher/homework-p3",
     "head_sha": "41bc31a64a577f7222badd7c5e880c5b0756cdfa",
     "merge_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
-    "next": "#633 codex/teacher/homework-p3-materials b05fb5c1 от a03bcbe6, CI 3/3. Сайт 52c31ab6, CD #664 остановлен. #540:8126403876. Ждём 05/07 и 00. G3-06 у 01 после допуска. Пилот выключен.",
+    "next": "#633 codex/teacher/homework-p3-materials f42cc1c0 от 895c8c58, CI 3/3. Сайт 69480c04. CD #666 ждёт миграции. #540:8133349164. Ждём 05/07 и 00. G3-06 у 01 после допуска. Пилот выключен.",
     "pr": 546,
     "stage": "review",
     "test_run": 50638916254
