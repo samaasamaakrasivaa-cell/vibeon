@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "a03bcbe628f650da1e71bebf89fc63d17a6e0c26",
     "branch": "codex/live-classroom/667-room-journal",
-    "next": "Implement scoped class transport diagnostics",
-    "stage": "implementation"
+    "head_sha": "249d938e332f0f6a88795be011bec7839e371859",
+    "next": "Coordinator to review protected storage and admin access before release",
+    "pr": 668,
+    "stage": "review",
+    "test_run": 52146181044
   },
   "release": null,
   "source": "direct",
