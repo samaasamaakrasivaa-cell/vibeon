@@ -1,10 +1,15 @@
 {
   "claim_id": "7ca43f3dc284435aaa4eeb4a6cec538c",
   "handoff": null,
-  "issue": null,
+  "issue": 665,
   "key": "STUDENT-MATERIALS-V2",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "52c31ab631a9f0a94049cba2a27a82bed86720ba",
+    "branch": "codex/student/materials-v2",
+    "next": "Реализация V2, проверка независимого доступа и синхронизации",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
