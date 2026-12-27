@@ -1,4 +1,6 @@
 import { homeworkUrl } from "@/lib/homework-progress";
+import { StudyMaterials } from "@/components/class/Materials";
+import { libraryFor } from "@/lib/materials/access";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Icon } from "@/components/Icon";
@@ -14,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 const pageSize = 25;
 const lessonFields = {
-  id: true, startsAt: true, status: true, isTrial: true,
+  id: true, templateId: true, startsAt: true, status: true, isTrial: true,
   template: { select: {
     title: true, subtitle: true, cover: true,
     unit: { select: { title: true, course: { select: { title: true, cover: true } } } },
@@ -27,15 +29,14 @@ type Homework = Awaited<ReturnType<typeof homeworkFor>>[number];
 export default async function MyLessons({ searchParams }: { searchParams: Promise<{ c?: string; p?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("STUDENT");
-  const student = await db.student.findUnique({ where: { userId: me.id }, select: { id: true } });
+  const student = await db.student.findUnique({ where: { userId: me.id }, select: { id: true, teacherId: true } });
   if (!student) return null;
 
   const search = await searchParams;
   const page = Math.max(1, Math.min(100_000, Math.floor(Number(search.p)) || 1));
-  const courses = await db.course.findMany({
-    where: { units: { some: { lessons: { some: { instances: { some: { studentId: student.id, status: { not: "CANCELLED" } } } } } } } },
-    select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }],
-  });
+  const library = await libraryFor(student.id, student.teacherId);
+  const allowed = new Set(library.map(row=>row.id));
+  const courses = [...new Map(library.map(r=>[r.cid,{id:r.cid,title:r.course}])).values()];
   const course = courses.find(({ id }) => id === search.c)?.id;
   const href = (p: number, id = course) => {
     const query = new URLSearchParams();
@@ -98,6 +99,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
 
   function row(lesson: Lesson, future: boolean) {
     const h = work.get(lesson.id);
+    if (!allowed.has(lesson.templateId??"")) lesson = {...lesson,template:null};
     const active = lesson.id === planned?.id;
     const title = lesson.template?.title ?? t(lesson.isTrial ? "sch.trial" : "cls.lesson");
     const courseLabel = lesson.template?.unit.course.title;
@@ -117,6 +119,8 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
           {h && h.title !== title && <div className="s break-words">{lang === "ru" ? "Домашка: " : "Homework: "}{h.title}</div>}
           <div className="mt-2 flex flex-wrap gap-2">
             {(active || future) && <span className="pill blue">{t(lesson.id === current?.id ? "today.live" : "sts.upcoming")}</span>}
+            {lesson.status === "DONE" && <span className="pill green">{lang==="en"?"Meeting finished":"Занятие завершено"}</span>}
+            {lesson.status === "PLANNED" && !active && !future && <span className="pill grey">{lang==="en"?"Unconfirmed":"Не подтверждено"}</span>}
             {lesson.status === "MISSED" && <span className="pill grey">{t("sch.st.missed")}</span>}
             {homeworkBadge(h)}
           </div>
@@ -132,6 +136,8 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
   return (
     <div className="page">
       <StudyHead active="lessons" />
+      <StudyMaterials rows={library} pin={current?planned?.templateId:null} meeting={current?.id}/>
+      <details className="mt-4" open={!!course||page>1||!library.length}><summary className="card cursor-pointer mb-4"><b>{lang==="en"?"Meetings by date":"Занятия по датам"}</b></summary>
       {(courses.length > 1 || course) && <SectionTabs items={[
         { href: href(1, ""), label: t("stl.allCourses"), active: !course },
         ...courses.map(({ id, title }) => ({ href: href(1, id), label: title, active: id === course })),
@@ -147,6 +153,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
         <ul className="list m-0 p-0">{upcoming.map((lesson) => row(lesson, true))}</ul>
         <Link href="/student/schedule" className="btn secondary sm mt-4">{t("nav.schedule")}</Link>
       </section>}
+      </details>
     </div>
   );
 }

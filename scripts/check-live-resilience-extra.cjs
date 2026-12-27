@@ -28,6 +28,7 @@ async function main(){
   const timed=await task(L.id,"Viewed but unanswered","gap","Viewed [old].");
   const next=await task(M.id,"New material","gap","New lesson [next].");
   const lesson=await db.lessonInstance.create({data:{teacherId:teacher.id,studentId:A.id,templateId:L.id,status:"PLANNED",startsAt:new Date()}});
+  await db.materialAccess.createMany({data:[A.id].map(studentId=>({studentId,templateId:L.id,source:"pin"}))});
   const old=await db.answer.create({data:{lessonInstanceId:lesson.id,taskId:test.id,studentId:A.id,payload:{ans:{0:[1]},checked:true,rounds:[{at:"2026-01-01T10:00:00Z",p:{ans:{0:[0]},checked:true}}]},status:"REVIEWED",teacherReview:{ok:false,comment:"Synthetic previous review"},shownToStudent:true}});
   const card=(page,id)=>page.locator("#task-"+id),field=(page,id=gap.id)=>card(page,id).locator("input").first();
   const markers={};
@@ -40,8 +41,20 @@ async function main(){
   const submit=async(page,action,type="answer")=>{const response=page.waitForResponse(r=>r.url().endsWith("/act")&&r.request().method()==="POST"&&r.request().postDataJSON().type===type);await action();const got=await response;assert.equal(got.status(),200,JSON.stringify(await got.json()));};
   const dlg=()=>t.locator('[role="dialog"]:visible,dialog[open]:visible').last();
   const openEdit=async(id)=>{await card(t,id).getByRole("button",{name:"More task actions",exact:true}).click();await card(t,id).getByRole("button",{name:"Edit the task",exact:true}).click();await dlg().locator("textarea.tedta").waitFor();};
-  const saveEdit=async()=>{await dlg().getByRole("button",{name:"Save task",exact:true}).click();await dlg().waitFor({state:"hidden",timeout:12000});};
-  const pin=async(title)=>{await t.getByRole("button",{name:"Another lesson",exact:true}).click();let row=dlg().locator(".lp-row").filter({hasText:title}).first();const resume=row.getByRole("button",{name:"Resume",exact:true});if(await resume.count())await resume.click();else {await row.click();await row.getByRole("button",{name:"Pin",exact:true}).click();}await dlg().getByRole("button",{name:/Not finished/}).click();await dlg().waitFor({state:"hidden"});};
+  const saveEdit=async()=>{
+    await dlg().getByRole("button",{name:"Save task",exact:true}).click();
+    const confirm=dlg().getByRole("button",{name:"Save new version",exact:true});
+    await Promise.race([confirm.waitFor(),dlg().waitFor({state:"hidden"})]);
+    if(await confirm.isVisible())await confirm.click();
+    await dlg().waitFor({state:"hidden",timeout:12000});
+  };
+  const pin=async(title)=>{
+    await t.locator("header").getByRole("button",{name:"Another lesson",exact:true}).click();
+    await dlg().getByText(title,{exact:true}).first().click();
+    await dlg().getByRole("radio",{name:/Not finished/}).check();
+    await dlg().getByRole("button",{name:"Pin «"+title+"»",exact:true}).click();
+    await dlg().waitFor({state:"hidden"});
+  };
   const watch=async(id)=>t.evaluate(id=>{window.vals=[];clearInterval(window.valTimer);window.valTimer=setInterval(()=>{let el=document.querySelector("#task-"+id+" input");if(el&&window.vals.at(-1)!==el.value)window.vals.push(el.value)},10);},id);
   const stop=async()=>t.evaluate(()=>{clearInterval(window.valTimer);return window.vals});
   await step("E1 pending learner text survives teacher edit and refresh",async()=>{
@@ -49,7 +62,10 @@ async function main(){
     await p.route(/\/api\/class\/[^/]+\/act$/,async r=>{const data=r.request().postDataJSON();if(data?.type!=="answer"||data.taskId!==other.id)return r.continue();captured();await go;try{await r.continue();}catch(e){console.log("route continuation:",e.message)}finally{finished();}});
     await field(p,other.id).fill("pending student text while teacher edits");await Promise.race([started,sleep(5000).then(()=>{throw Error("write not intercepted")})]);
     try{
-      await openEdit(edit.id);await dlg().locator("textarea.tedta").fill("Revised while pending [new].");await saveEdit();await card(p,edit.id).getByText("Revised while pending",{exact:false}).first().waitFor();
+      await openEdit(edit.id);await dlg().locator("textarea.tedta").fill("Revised while pending [new].");await saveEdit();
+      const revised=await db.task.findFirstOrThrow({where:{templateId:L.id,section:"lesson",title:edit.title}});
+      if(revised.id!==edit.id)assert.equal(revised.options.previousCardId,edit.id);
+      await card(p,revised.id).getByText("Revised while pending",{exact:false}).first().waitFor();
       assert.equal(await field(p,other.id).inputValue(),"pending student text while teacher edits");await marker();
     }finally{release();await Promise.race([sent,sleep(3000)]);await p.unroute(/\/api\/class\/[^/]+\/act$/);}
     await waitValue(t,other.id,"pending student text while teacher edits");let row=await get(other.id);assert(JSON.stringify(row.payload).includes("pending student text"));
