@@ -1,4 +1,5 @@
 "use server";
+import { grant } from "@/lib/materials/access";
 import { publish } from "../live/bus";
 import { cardRevision, type RevisionChoice, type Edit } from "./card-revision";
 import { imageAnswerOn, materialAnswerOn } from "../tasks/image-answer";
@@ -339,6 +340,7 @@ export async function assignLesson(templateId: string, studentId: string, lesson
   if (!inst) return { ok: false, error: t("crs.err.noLesson") };
   await withLessonLifecycleLock(teacher.id, inst, () => db.$transaction(async (tx) => {
     await preserveHomeworkBeforeTemplateChange(tx, [inst.id], templateId, teacher.id);
+    await grant(tx, teacher.id, [studentId], [templateId], "assignment");
     await tx.lessonInstance.update({ where: { id: inst.id }, data: { templateId } });
     await tx.student.update({ where: { id: studentId }, data: { courseId: l.unit.courseId, course: l.unit.course.title } });
   }));

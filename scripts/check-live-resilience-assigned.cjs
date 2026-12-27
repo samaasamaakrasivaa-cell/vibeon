@@ -30,6 +30,7 @@ async function main(){
   const retryGap=await task(L.id,"Open gap retry","gap","Retry [one].");
   const next=await task(M.id,"New material","gap","New lesson [next].");
   const lesson=await db.lessonInstance.create({data:{teacherId:teacher.id,studentId:A.id,templateId:L.id,status:"PLANNED",startsAt:new Date(),homework:{create:{taskIds:[gap.id],manual:true}}}});
+  await db.materialAccess.createMany({data:[A.id].map(studentId=>({studentId,templateId:L.id,source:"pin"}))});
   const old=await db.answer.create({data:{lessonInstanceId:lesson.id,taskId:test.id,studentId:A.id,payload:{ans:{0:[1]},checked:true,rounds:[{at:"2026-01-01T10:00:00Z",p:{ans:{0:[0]},checked:true}}]},status:"REVIEWED",teacherReview:{ok:false,comment:"Synthetic previous review"},shownToStudent:true}});
   const card=(page,id)=>page.locator("#task-"+id),field=(page,id=gap.id)=>card(page,id).locator("input").first();
   const markers={};
@@ -43,7 +44,6 @@ async function main(){
   const dlg=()=>t.locator('[role="dialog"]:visible,dialog[open]:visible').last();
   const openEdit=async(id)=>{await card(t,id).getByRole("button",{name:"More task actions",exact:true}).click();await card(t,id).getByRole("button",{name:"Edit the task",exact:true}).click();await dlg().locator("textarea.tedta").waitFor();};
   const saveEdit=async()=>{await dlg().getByRole("button",{name:"Save task",exact:true}).click();await dlg().waitFor({state:"hidden",timeout:12000});};
-  const pin=async(title)=>{await t.getByRole("button",{name:"Another lesson",exact:true}).click();let row=dlg().locator(".lp-row").filter({hasText:title}).first();const resume=row.getByRole("button",{name:"Resume",exact:true});if(await resume.count())await resume.click();else {await row.click();await row.getByRole("button",{name:"Pin",exact:true}).click();}await dlg().getByRole("button",{name:/Not finished/}).click();await dlg().waitFor({state:"hidden"});};
   const watch=async(id)=>t.evaluate(id=>{window.vals=[];clearInterval(window.valTimer);window.valTimer=setInterval(()=>{let el=document.querySelector("#task-"+id+" input");if(el&&window.vals.at(-1)!==el.value)window.vals.push(el.value)},10);},id);
   const stop=async()=>t.evaluate(()=>{clearInterval(window.valTimer);return window.vals});
   await step("assigned ordinary task remains synchronized in the live lesson",async()=>{
