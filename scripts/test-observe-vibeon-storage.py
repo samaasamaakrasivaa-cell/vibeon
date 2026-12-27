@@ -181,6 +181,13 @@ class ScopedCleanupTest(unittest.TestCase):
     def run_cleanup(self):
         return a.scoped_cleanup(self.docker,self.inspect,lambda:self.protected,lambda d:d not in self.state,self.history,self.pins,self.expected)
 
+    def test_scoped_inventory_does_not_query_unreviewed_images(self):
+        def forbidden(*args):
+            raise AssertionError("broad Docker query during scoped cleanup")
+        observed, sizes = a.inventory_scope(True, forbidden, {"sha256:"+"f"*64})
+        self.assertEqual(observed,set(a.SCOPED_IMAGE_IDS))
+        self.assertEqual(sizes,{})
+
     def test_success_only_exact_refs(self):
         self.fixture()
         result = self.run_cleanup()
