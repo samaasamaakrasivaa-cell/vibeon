@@ -42,6 +42,7 @@ import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type Mess
 import { PracticePrompt } from "../student/PracticePrompt";
 import { MeetingControls } from "./MeetingControls";
 import type { SessionMeeting } from "@/lib/live/session-meeting";
+import { CourseDialog, LessonPicker, Practice } from "./Materials";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
@@ -158,7 +159,7 @@ export type ClassData = {
   lessonWords: LessonWord[]; words: Word[]; messages: Msg[];
   note: string | null; studentNote: string | null; callLink: string | null; callOwn?: boolean; when: string; durationMin: number; status: string; goal: string | null;
   templates: { id: string; label: string }[]; homeHref: string;
-  picker?: { courses: { id: string; title: string; cover: string | null; units: { id: string; title: string; topics?: string[]; lessons: { id: string; title: string; sub: string | null; cover: string | null }[] }[] }[]; used: string[]; progress?: Record<string, string> } | null; initialTab?: "lesson" | "homework" | "words" | "board"; addHw?: boolean;
+  picker?: { groupId?: string | null; courses: { id: string; title: string; cover: string | null; units: { id: string; title: string; topics?: string[]; lessons: { id: string; title: string; sub: string | null; cover: string | null }[] }[] }[]; used: string[]; progress?: Record<string, string> } | null; initialTab?: "lesson" | "homework" | "words" | "board"; addHw?: boolean;
   /** Групповое занятие: у каждого ученика свой урок (instanceId), класс общий. Учитель переключается между учениками. */
   group?: { title: string; members: { sid: string; instanceId: string; userId: string | null; name: string; gender?: string | null }[] };
   chatTimeZone: string;
@@ -202,6 +203,24 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const { notice: wordSavedNotice, showWordSaved } = useWordSavedNotice();
   const router = useRouter();
   const teacher = d.role === "teacher";
+  const [browse, setBrowse] = useState(false);
+  const [personal, setPersonal] = useState<string>();
+  const [sections, setSections] = useState<string[]>([]);
+  const [savedPin, setSavedPin] = useState("");
+  const lastPin = useRef({id:d.id,template:d.templateId});
+  useEffect(() => {
+    if (lastPin.current.id !== d.id || lastPin.current.template !== d.templateId) {
+      if (teacher && lastPin.current.id === d.id && d.title) setSavedPin(d.title);
+      lastPin.current = {id:d.id,template:d.templateId};
+      setPersonal(undefined);
+      setBrowse(false);
+    }
+  }, [teacher,d.id,d.templateId,d.title]);
+  useEffect(() => {
+    if (!savedPin) return;
+    const timer = setTimeout(() => setSavedPin(""), 5000);
+    return () => clearTimeout(timer);
+  },[savedPin]);
   const headerRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -719,6 +738,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       lastStudentNavigation.current = { lesson: d.id, at };
       const alreadyHere = committedScrollLocation.current === locationScrollKey(lessonStamp, destination.tab, destination.rubricId);
       // Always enqueue the latest destination. An earlier command may still be waiting for React to commit.
+      setPersonal(undefined); setBrowse(false);
       setTab(destination.tab);
       if (destination.tab === "lesson") setRubric(destination.rubricId);
       cancelFlash();
@@ -737,6 +757,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     } else if (targetTab !== "lesson" || task.section !== "lesson" || task.hidden || view.hidden?.includes(task.id) ||
       (targetRubric !== undefined && targetRubric !== spotlightRubric(task))) return;
     lastStudentNavigation.current = { lesson: d.id, at };
+    setPersonal(undefined); setBrowse(false);
     spotlight(task.id, targetTab);
   }, [cancelFlash, d.id, d.rubrics, d.tasks, d.templateId, lessonStamp, pinnedAt, spotlight, spotlightRubric]);
   useEffect(() => {
@@ -855,8 +876,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           }
         }
         if ("page" in x && typeof x.page === "number") setPage(x.page);
-        if (patch.hidden && d.tasks.some((task) => task.section === "lesson" && task.options.images?.length &&
-          live.hidden?.includes(task.id) && !patch.hidden!.includes(task.id))) router.refresh();
+        if (!teacher && patch.hidden && live.hidden?.some(id=>!patch.hidden!.includes(id))) router.refresh();
         if (typeof patch.hwErr === "boolean") {
           const next = { lesson: d.id, at: patch.hwErrAt ?? 0, errors: patch.hwErr };
           setHomeworkMode((current) => current.lesson === d.id && next.at < current.at ? current : next);
@@ -1391,7 +1411,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   //  • внутри задания играет видео или аудио — время ему, даже если ученик не двигается; вкладка скрыта — не считаем.
   //  Раз в 5 с копим, раз в минуту — на сервер; там делится на «урок по расписанию» и «вне урока» (домашка).
   useEffect(() => {
-    if (teacher || d.preview) return;
+    if (teacher || d.preview || personal || browse) return;
     const acc: Record<string, number> = {};
     let task: string | null = null, taskAt = 0, activeAt = Date.now();
     const IDLE = 45_000;
@@ -1423,7 +1443,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const fl = setInterval(flush, 60_000);
     window.addEventListener("pagehide", flush);
     return () => { evs.forEach((e) => document.removeEventListener(e, act, true)); pas.forEach((e) => document.removeEventListener(e, seen, true)); clearInterval(tick); clearInterval(fl); window.removeEventListener("pagehide", flush); flush(); };
-  }, [teacher, d.preview, d.id]);
+  }, [teacher, d.preview, d.id, personal, browse]);
 
   // ответы: сразу в интерфейс, на сервер — с небольшой задержкой (набор текста)
   const setAnswer = useCallback((taskId: string, key: string, value: unknown, meta?: AnswerWriteMeta) => {
@@ -2443,8 +2463,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   {!connected && !d.preview
                     ? <small role="status">{en ? "Reconnecting…" : "Восстанавливаем связь…"}</small>
                     : <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>}
-                  <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
+                  <b title={d.title ?? undefined}>{d.templateId && <><Icon name="pin" size="sm"/> {en?"Pinned":"Закреплён"} · </>}{d.title ?? t("cls.noTemplate")}</b>
                 </div>
+                {!d.preview && <button className={`btn tinted sm ${styles.openCourse}`} aria-haspopup="dialog" onClick={()=>teacher?setDlg("pick"):setBrowse(true)}><Icon name="book" size="sm"/>{teacher?t("cls.lpOther2"):en?"Course lessons":"Уроки курса"}</button>}
                 {teacher && !d.preview && d.meeting && meeting && <MeetingControls key={d.id} meeting={meeting}
                   en={en} send={rawSend} changed={setMeeting} />}
               </div>
@@ -2553,9 +2574,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
             </aside>
           )}
 
+          {browse && !teacher && !d.preview && <CourseDialog pin={d.templateId} current={personal} close={()=>setBrowse(false)}
+            choose={id=>{setBrowse(false);if(id!==personal)setSections([]);setPersonal(id===d.templateId?undefined:id);
+              if(id===d.templateId)chooseTab("lesson");
+              mainRef.current?.scrollTo(0,0)}}/>}
           <nav className={`cls-tabs ${styles.tabs}`} aria-label={t("cls.tabs")}>
             {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", teacher ? t("bld.newWords") : t("cls.myWords")], ["board", "pencil", t("cls.board")]] as const).map(([k, ic, label]) => (
               <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => {
+                setPersonal(undefined);
                 if (teacher && k === "homework" && tab !== k) setHwErr(false);
                 if (k === tab) return;
                 void leaveHomework(() => chooseTab(k));
@@ -2566,6 +2592,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </nav>
 
           <main ref={mainRef} className={`cls-main ${styles.main}`} tabIndex={tab === "homework" ? 0 : undefined}>
+            {savedPin && <div className="pill green" role="status">{en?"Pinned":"Закреплён"} · {savedPin}</div>}
+            {personal && <Practice id={personal} key={personal} pin={d.title} sections={setSections} exit={()=>{setPersonal(undefined);chooseTab("lesson")}}/>}
+            <div style={{display:personal?"none":"contents"}}>
             {!d.preview && (tab === "lesson" || tab === "homework") && (teacher || translationEnabled) && (
               <ClassContextDictionary key={JSON.stringify([d.id, d.materialRevision, tab, viewRef.current])} translateV2={d.translateV2}
                 lessonId={d.id}
@@ -2738,9 +2767,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <div className={styles.transferBar}>
                 {transferError && <p className="small text-bad m-0" role="alert">{t("cls.transferFailed")}</p>}
                 <button type="button" className={`btn sm ${viewersHere ? "secondary" : "primary"}`}
-                  disabled={viewersHere || transferPending}
+                  disabled={transferPending}
                   aria-label={t("cls.transfer")}
-                  title={viewersHere ? t(gTeacher ? "cls.transferGroupHere" : "cls.transferHere") : t("cls.transfer")}
+                  title={t("cls.transfer")}
                   onClick={() => void transferHere()}>
                   <Icon name="users" size="sm" />
                   Here
@@ -2748,17 +2777,20 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </div>
             )}
            </KeyCtx.Provider>
+            </div>
           </main>
 
           <aside ref={sidebarRef} className={styles.sidebar}>
             <div className={styles.sideSetup}>
               <section className={`cls-what ${styles.sideCard}`} aria-label={t("cls.material")}>
+                {d.templateId && <span className="pill blue"><Icon name="pin" size="sm"/>{en?"Pinned now":"Закреплён сейчас"}</span>}
                 {d.course?.title && <small>{t("cls.courseOf", { c: d.course.title })}</small>}
                 <b>{d.title ?? t("cls.noTemplate")}</b>
                 {teacher ? <button type="button" className="btn tinted sm mt-1 self-start" onClick={() => setDlg("pick")}><Icon name="book" size="sm" />{t(templateId ? "cls.lpOther2" : "cls.pick")}</button>
-                  : <Link href="/student/lessons" className="alink small mt-1">{t("cls.lpMine")}</Link>}
+                  : !d.preview && <button type="button" className="alink small mt-1" onClick={()=>setBrowse(true)}>{t("cls.lpMine")}</button>}
               </section>
               <section className={styles.sideCard} aria-label={t("cls.call")}>
+                {personal && <small>{en?"Current meeting":"Связь · Текущее занятие"}</small>}
                 {d.callLink ? (
                   <a href={d.callLink} target="_blank" rel="noreferrer" className="btn w-full cls-call"><Icon name="phone" size="sm" />{t("cls.joinCall")}</a>
                 ) : !teacher && <span className="btn w-full cls-call off" title={t("cls.noCallHint")}><Icon name="phone" size="sm" />{t("cls.noCall")}</span>}
@@ -2777,6 +2809,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               }));
             })}
             <div className={styles.stickyNotes} data-classroom-sticky-notes>
+              {personal && <small>{en?"Class notes · Read only":"Заметки занятия · Только чтение"} · {d.title}</small>}
+              <fieldset disabled={!!personal} style={{display:"contents"}}>
               <SharedNotes
                 key={noteSid}
                 value={shared.value(noteSid)}
@@ -2796,9 +2830,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 } : undefined}
                 hint={teacher ? (d.group ? t("cls.snoteHintGroup") : t("cls.snoteHintTeacher", { name: d.student?.name ?? "" })) : t("cls.snoteHint")}
               />
+              </fieldset>
             </div>
             {teacher && !d.preview && <LessonDiscussion key={d.id} lesson={d.id} en={en}/>}
-            {tab === "homework" ? <HomeworkTimeline
+            {personal ? <section className={styles.sideCard}>
+              <b>{en?"Independent work":"Самостоятельная работа"}</b>
+              {sections.map((name,i)=><button key={i} className="btn tinted sm w-full" onClick={()=>document.getElementById("self-section-"+i)?.scrollIntoView()}>{name||t("cls.lesson")}</button>)}
+            </section> : tab === "homework" ? <HomeworkTimeline
               history={d.homeworkHistory ?? []} members={d.homeworkHistoryMembers} learner={historyLearner}
               selectLearner={selectHomeworkLearner} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
               historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigate={(href) => { void navigateHomework(href); }} />
@@ -2847,10 +2885,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 <button type="button" className="btn primary w-full" onClick={() => setDlg("finish")}><Icon name="check" size="sm" />{t("cls.finish")}</button>
               </section>
             )}
-            {!teacher && shared.value(TEACHER_NOTE) && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{shared.value(TEACHER_NOTE)}</div>}
-            {!teacher && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
+            {!teacher && !personal && shared.value(TEACHER_NOTE) && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{shared.value(TEACHER_NOTE)}</div>}
+            {!teacher && !personal && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
           </aside>
-          {tab === "lesson" && cur && (
+          {!personal && tab === "lesson" && cur && (
             <nav className={styles.sectionSwitcher} aria-label={t("bld.sections")}>
               <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}>
                 <Icon name="chevl" size="sm" />
@@ -3583,105 +3621,7 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
 }
 
 /** Ссылка на созвон из урока: сохраняется в анкету ученика (или в настройки группы) — и сразу действует во всех его уроках. */
-/** «Другой урок»: сначала уроки курса, по которому идём (по разделам, с картинками); «← Курсы» — курсы этого ученика (группы)
- *  и все остальные. Выбрали урок — «Закрепить»: урок становится текущим и останется на следующих занятиях, пока не закрепите другой. */
-function LessonPicker({ d, send, close, beforePick }: { d: ClassData; send: (type: string, x?: Record<string, unknown>) => Promise<unknown>; close: () => void; beforePick?: () => Promise<void> }) {
-  const { t } = useT();
-  const courses = d.picker?.courses ?? [];
-  const curCourse = courses.find((c) => c.units.some((u) => u.lessons.some((l) => l.id === d.templateId)))?.id ?? d.picker?.used[0] ?? null;
-  const [cid, setCid] = useState<string | null>(curCourse);
-  const [q, setQ] = useState("");
-  const [sel, setSel] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const course = courses.find((c) => c.id === cid);
-  const used = (d.picker?.used ?? []).map((id) => courses.find((c) => c.id === id)).filter(Boolean) as typeof courses;
-  const others = courses.filter((c) => !used.includes(c));
-  const progress = d.picker?.progress ?? {};
-  // закрепляем другой урок, а текущий уже был — спросить: завершить его или вернуться к нему позже
-  const [ask, setAsk] = useState<string | null>(null);
-  const curTitle = courses.flatMap((c) => c.units.flatMap((u) => u.lessons)).find((l) => l.id === d.templateId)?.title ?? d.title ?? "";
-  const pin = async (id: string, prev?: "done" | "paused") => {
-    if (d.templateId && d.templateId !== id && !prev) { setAsk(id); return; }
-    setBusy(true);
-    await beforePick?.();
-    await send("template", { templateId: id, ...(prev ? { prev } : {}) });
-    setBusy(false);
-    close();
-  };
-  // незаконченные уроки — вернуться в один клик (и в списке курсов, и в курсе)
-  const pausedBlock = (list: typeof paused) => list.length > 0 && (
-    <>
-      <div className="lp-unit">{t("cls.lpPausedList")}</div>
-      <div className="lp-list mb-4">
-        {list.map((l) => (
-          <div key={l.id} className="lp-row lp-paused">
-            <span className="lp-thumb" style={l.cover ? { backgroundImage: `url(${l.cover})` } : undefined}>{!l.cover && <Icon name="book" size="sm" />}</span>
-            <span className="grow min-w-0"><b className="block truncate">{l.title}</b><small className="muted">{l.course}</small></span>
-            <button type="button" className="btn primary sm" disabled={busy} onClick={() => void pin(l.id)}><Icon name="pin" size="sm" />{t("cls.lpResume")}</button>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-  const paused = courses.flatMap((c) => c.units.flatMap((u) => u.lessons.map((l) => ({ ...l, course: c.title })))).filter((l) => progress[l.id] === "paused" && l.id !== d.templateId);
-  const card = (c: (typeof courses)[number]) => (
-    <button key={c.id} type="button" className="lp-course" onClick={() => { setCid(c.id); setQ(""); }}>
-      <span className="lp-cover" style={c.cover ? { backgroundImage: `url(${c.cover})` } : undefined}>{!c.cover && c.title[0]}</span>
-      <b>{c.title}</b><small>{t("cls.lpLessons", { n: c.units.reduce((a, u) => a + u.lessons.length, 0) })}</small>
-    </button>
-  );
-  return (
-    <Dialog open onClose={close} title={ask ? t("cls.lpAskTitle") : course ? course.title : t("cls.lpCourses")} wide>
-      {ask ? (
-        <>
-          <p className="mt-0">{t("cls.lpAsk", { n: curTitle })}</p>
-          <div className="lp-ask">
-            <button type="button" className="lp-ask-opt" disabled={busy} onClick={() => void pin(ask, "done")}><span className="lp-ask-i ok">✓</span><b>{t("cls.lpAskDone")}</b><small>{t("cls.lpAskDoneSub")}</small></button>
-            <button type="button" className="lp-ask-opt" disabled={busy} onClick={() => void pin(ask, "paused")}><span className="lp-ask-i wait"><Icon name="hourglass" size="sm" /></span><b>{t("cls.lpAskPaused")}</b><small>{t("cls.lpAskPausedSub")}</small></button>
-          </div>
-          <div className="actions"><button type="button" className="btn secondary" onClick={() => setAsk(null)}>{t("common.back")}</button></div>
-        </>
-      ) : course ? (
-        <>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <button type="button" className="btn secondary sm" onClick={() => { setCid(null); setSel(null); }}><Icon name="chevl" size="sm" />{t("cls.lpAllCourses")}</button>
-            <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("cls.lpSearch")} aria-label={t("cls.lpSearch")} style={{ minWidth: 180 }} />
-          </div>
-          {!q.trim() && pausedBlock(paused)}
-          <div className="lp-list">
-            {course.units.map((u) => {
-              const ls = u.lessons.filter((l) => !q.trim() || l.title.toLowerCase().includes(q.trim().toLowerCase()));
-              return ls.length ? (
-                <div key={u.id}>
-                  <div className="lp-unit">{u.title}{u.topics && u.topics.length > 0 && <span className="lp-topics">{u.topics.join(" · ")}</span>}</div>
-                  {ls.map((l) => (
-                    <div key={l.id} className={`lp-row ${sel === l.id ? "on" : ""}`} onClick={() => setSel(l.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(l.id); }}>
-                      <span className="lp-thumb" style={l.cover ? { backgroundImage: `url(${l.cover})` } : undefined}>{!l.cover && <Icon name="book" size="sm" />}</span>
-                      <span className="grow min-w-0"><b className="block truncate">{l.title}</b>{l.sub && <small className="muted">{l.sub}</small>}</span>
-                      {l.id === d.templateId ? <span className="pill green"><Icon name="pin" size="sm" />{t("cls.lpPinned")}</span>
-                        : progress[l.id] === "done" ? <span className="pill grey">✓ {t("cls.lpDone")}</span>
-                        : progress[l.id] === "paused" ? <span className="pill orange"><Icon name="hourglass" size="sm" />{t("cls.lpPaused")}</span> : null}
-                      {sel === l.id && l.id !== d.templateId && <button type="button" className="btn primary sm" disabled={busy} onClick={(e) => { e.stopPropagation(); void pin(l.id); }}><Icon name="pin" size="sm" />{t("cls.lpPin")}</button>}
-                    </div>
-                  ))}
-                </div>
-              ) : null;
-            })}
-          </div>
-          <p className="hint mb-0">{t("cls.lpHint")}</p>
-        </>
-      ) : (
-        <>
-          {pausedBlock(paused)}
-          {used.length > 0 && <><div className="lp-unit">{d.group ? t("cls.lpUsedGroup") : t("cls.lpUsed")}</div><div className="lp-grid">{used.map(card)}</div></>}
-          {others.length > 0 && <><div className="lp-unit mt-4">{used.length ? t("cls.lpOther") : t("cls.lpCourses")}</div><div className="lp-grid">{others.map(card)}</div></>}
-          {courses.length === 0 && <p className="hint">{t("crs.empty")}</p>}
-          <div className="actions"><Link href="/teacher/courses" className="btn secondary sm" target="_blank"><Icon name="book" size="sm" />{t("cls.lpCatalog")}</Link></div>
-        </>
-      )}
-    </Dialog>
-  );
-}
+
 
 function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; value: string; group: boolean; hasLink: boolean }) {
   const { t } = useT();

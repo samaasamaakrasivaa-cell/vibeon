@@ -2,18 +2,23 @@ import "server-only";
 import { db } from "../db";
 import { callLinkOf } from "../lessons/call-link";
 
-const lessonCard = {
+const lessonCard = (userId: string) => ({
   id: true, startsAt: true, durationMin: true, note: true,
   group: { select: { title: true } },
-  template: { select: { title: true, unit: { select: { course: { select: { title: true } } } } } },
-} as const;
+  template: { select: { recipients: { where: { student: { userId } }, select: { studentId: true } }, title: true, unit: { select: { course: { select: { title: true } } } } } },
+} as const);
+
+function visibleCard<T extends { template: { recipients: unknown[] } | null }>(row: T | null) {
+  if (!row || !row.template) return row;
+  return row.template.recipients.length ? row : { ...row, template: null };
+}
 
 export function nextStudentLesson(userId: string, now: Date, courseId?: string) {
   return db.lessonInstance.findFirst({
     where: { student: { userId }, status: "PLANNED", startsAt: { gt: now }, ...(courseId ? { template: { unit: { courseId } } } : {}) },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-    select: lessonCard,
-  });
+    select: lessonCard(userId),
+  }).then(visibleCard);
 }
 
 export async function currentStudentLesson(userId: string, now: Date, courseId?: string) {
@@ -33,8 +38,8 @@ export async function currentStudentLesson(userId: string, now: Date, courseId?:
       ...(courseId ? { template: { unit: { courseId } } } : {}),
     },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-    select: lessonCard,
-  });
+    select: lessonCard(userId),
+  }).then(visibleCard);
 }
 
 export async function studentLessonCallLink(userId: string, lessonId: string) {

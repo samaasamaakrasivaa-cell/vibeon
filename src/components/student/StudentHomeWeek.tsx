@@ -43,7 +43,7 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
         startsAt: { gte: dayStart(start, tz), lt: dayStart(addDaysIso(start, 7), tz) },
         status: { in: ["PLANNED", "DONE"] },
       },
-      select: { id: true, startsAt: true, isTrial: true, template: { select: { title: true } } },
+      select: { id: true, startsAt: true, isTrial: true, template: { select: { title: true, recipients: { where: { studentId }, select: { studentId: true } } } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
     }),
     Promise.all([...mondays].map((monday) => studyWeek(studentId, tz, monday, lang))),
@@ -52,7 +52,7 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
   for (const lesson of lessons) {
     events.get(isoDay(lesson.startsAt, tz))?.push({
       key: `lesson:${lesson.id}`,
-      title: lesson.template?.title ?? t(lesson.isTrial ? "sch.trial" : "st.weekTeacherLesson"),
+      title: lesson.template?.recipients.length ? lesson.template.title : t(lesson.isTrial ? "sch.trial" : "st.weekTeacherLesson"),
       icon: "class",
       startMin: minutesOfDay(lesson.startsAt, tz),
       time: hhmm(lesson.startsAt, tz),

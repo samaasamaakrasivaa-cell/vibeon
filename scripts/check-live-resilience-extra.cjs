@@ -28,6 +28,7 @@ async function main(){
   const timed=await task(L.id,"Viewed but unanswered","gap","Viewed [old].");
   const next=await task(M.id,"New material","gap","New lesson [next].");
   const lesson=await db.lessonInstance.create({data:{teacherId:teacher.id,studentId:A.id,templateId:L.id,status:"PLANNED",startsAt:new Date()}});
+  await db.materialAccess.createMany({data:[A.id].map(studentId=>({studentId,templateId:L.id,source:"pin"}))});
   const old=await db.answer.create({data:{lessonInstanceId:lesson.id,taskId:test.id,studentId:A.id,payload:{ans:{0:[1]},checked:true,rounds:[{at:"2026-01-01T10:00:00Z",p:{ans:{0:[0]},checked:true}}]},status:"REVIEWED",teacherReview:{ok:false,comment:"Synthetic previous review"},shownToStudent:true}});
   const card=(page,id)=>page.locator("#task-"+id),field=(page,id=gap.id)=>card(page,id).locator("input").first();
   const markers={};
@@ -40,8 +41,21 @@ async function main(){
   const submit=async(page,action,type="answer")=>{const response=page.waitForResponse(r=>r.url().endsWith("/act")&&r.request().method()==="POST"&&r.request().postDataJSON().type===type);await action();const got=await response;assert.equal(got.status(),200,JSON.stringify(await got.json()));};
   const dlg=()=>t.locator('[role="dialog"]:visible,dialog[open]:visible').last();
   const openEdit=async(id)=>{await card(t,id).getByRole("button",{name:"More task actions",exact:true}).click();await card(t,id).getByRole("button",{name:"Edit the task",exact:true}).click();await dlg().locator("textarea.tedta").waitFor();};
-  const saveEdit=async()=>{await dlg().getByRole("button",{name:"Save task",exact:true}).click();await dlg().waitFor({state:"hidden",timeout:12000});};
-  const pin=async(title)=>{await t.getByRole("button",{name:"Another lesson",exact:true}).click();let row=dlg().locator(".lp-row").filter({hasText:title}).first();const resume=row.getByRole("button",{name:"Resume",exact:true});if(await resume.count())await resume.click();else {await row.click();await row.getByRole("button",{name:"Pin",exact:true}).click();}await dlg().getByRole("button",{name:/Not finished/}).click();await dlg().waitFor({state:"hidden"});};
+  const saveEdit=async(updateHomework=false)=>{
+    await dlg().getByRole("button",{name:"Save task",exact:true}).click();
+    const confirm=dlg().getByRole("button",{name:"Save new version",exact:true});
+    await Promise.race([confirm.waitFor(),dlg().waitFor({state:"hidden"})]);
+    if(updateHomework)await dlg().getByRole("checkbox",{name:/Update open assignments/}).check();
+    if(await confirm.isVisible())await confirm.click();
+    await dlg().waitFor({state:"hidden",timeout:12000});
+  };
+  const pin=async(title)=>{
+    await t.locator("header").getByRole("button",{name:"Another lesson",exact:true}).click();
+    await dlg().getByText(title,{exact:true}).first().click();
+    await dlg().getByRole("radio",{name:/Not finished/}).check();
+    await dlg().getByRole("button",{name:"Pin «"+title+"»",exact:true}).click();
+    await dlg().waitFor({state:"hidden"});
+  };
   const watch=async(id)=>t.evaluate(id=>{window.vals=[];clearInterval(window.valTimer);window.valTimer=setInterval(()=>{let el=document.querySelector("#task-"+id+" input");if(el&&window.vals.at(-1)!==el.value)window.vals.push(el.value)},10);},id);
   const stop=async()=>t.evaluate(()=>{clearInterval(window.valTimer);return window.vals});
   await step("E1 pending learner text survives teacher edit and refresh",async()=>{
@@ -49,7 +63,10 @@ async function main(){
     await p.route(/\/api\/class\/[^/]+\/act$/,async r=>{const data=r.request().postDataJSON();if(data?.type!=="answer"||data.taskId!==other.id)return r.continue();captured();await go;try{await r.continue();}catch(e){console.log("route continuation:",e.message)}finally{finished();}});
     await field(p,other.id).fill("pending student text while teacher edits");await Promise.race([started,sleep(5000).then(()=>{throw Error("write not intercepted")})]);
     try{
-      await openEdit(edit.id);await dlg().locator("textarea.tedta").fill("Revised while pending [new].");await saveEdit();await card(p,edit.id).getByText("Revised while pending",{exact:false}).first().waitFor();
+      await openEdit(edit.id);await dlg().locator("textarea.tedta").fill("Revised while pending [new].");await saveEdit();
+      const revised=await db.task.findFirstOrThrow({where:{templateId:L.id,section:"lesson",title:edit.title}});
+      if(revised.id!==edit.id)assert.equal(revised.options.previousCardId,edit.id);
+      await card(p,revised.id).getByText("Revised while pending",{exact:false}).first().waitFor();
       assert.equal(await field(p,other.id).inputValue(),"pending student text while teacher edits");await marker();
     }finally{release();await Promise.race([sent,sleep(3000)]);await p.unroute(/\/api\/class\/[^/]+\/act$/);}
     await waitValue(t,other.id,"pending student text while teacher edits");let row=await get(other.id);assert(JSON.stringify(row.payload).includes("pending student text"));
@@ -78,20 +95,26 @@ async function main(){
     const l=await db.lessonInstance.create({data:{teacherId:teacher.id,studentId:A.id,templateId:L.id,status:"PLANNED",startsAt:new Date(),homework:{create:{taskIds:[prior.id,unchanged.id],manual:true}}}});
     for(const page of [t,p]){const r=await page.goto("/class/"+l.id+"?tab=homework&err=0",{waitUntil:"domcontentloaded"});assert.equal(r.status(),200);await field(page,prior.id).waitFor();}
     await p.evaluate(()=>window.dropEvents=["reload"]);
-    await openEdit(prior.id);await dlg().locator("textarea.tedta").fill("Different prompt [new].");await saveEdit();
-    let changed=await db.task.findUnique({where:{id:prior.id}});assert.equal(changed.content,"Different prompt [new].");
+    await openEdit(prior.id);await dlg().locator("textarea.tedta").fill("Different prompt [new].");await saveEdit(true);
+    const changed=await db.task.findFirstOrThrow({where:{templateId:M.id,section:"lesson",title:prior.title}});
+    assert.equal(changed.options.previousCardId,prior.id);
+    assert.equal((await db.task.findUniqueOrThrow({where:{id:prior.id}})).content,prior.content);
+    assert((await db.homework.findFirstOrThrow({where:{lessonInstanceId:l.id}})).taskIds.includes(changed.id));
+    assert.equal(changed.content,"Different prompt [new].");
     const res=await p.request.post("/api/class/"+l.id+"/act",{data:{type:"answer",taskId:prior.id,key:"val",value:{"0:0":"old"},homework:true,generation:0}});
     const row=await db.answer.findUnique({where:{lessonInstanceId_taskId_studentId:{lessonInstanceId:l.id,taskId:prior.id,studentId:A.id}}});
     if(res.status()===200&&JSON.stringify(row?.payload).includes("old"))throw Error("Legacy task semantic edit has no revision token; old prompt response accepted against changed prompt.");
-    assert.equal(res.status(),409);assert(!row || Object.keys(row.payload).length===0,"Stale request may not attach a learner response");
+    assert([400,403,404,409].includes(res.status()),String(res.status()));
+    const stale=await p.request.post("/api/class/"+l.id+"/act",{data:{type:"answer",taskId:changed.id,key:"val",value:{"0:0":"old"},homework:true,generation:0}});
+    assert.equal(stale.status(),409);assert(!row || Object.keys(row.payload).length===0,"Stale request may not attach a learner response");
     assert.equal(typeof changed.options.builderRevision,"string");
-    await card(p,prior.id).getByText("Different prompt",{exact:false}).first().waitFor({timeout:22000});
-    const freshResponse=p.waitForResponse(r=>r.url().endsWith("/act")&&r.request().method()==="POST"&&r.request().postDataJSON().type==="answer"&&r.request().postDataJSON().taskId===prior.id);
-    await field(p,prior.id).fill("new");const fr=await freshResponse;assert.equal(fr.status(),200,JSON.stringify(await fr.json()));
-    const fresh=await db.answer.findUnique({where:{lessonInstanceId_taskId_studentId:{lessonInstanceId:l.id,taskId:prior.id,studentId:A.id}}});assert(JSON.stringify(fresh.payload).includes("new"));
-    const staleReview=await t.request.post("/api/class/"+l.id+"/act",{data:{type:"review",taskId:prior.id,ok:true,comment:"old prompt"}});assert.equal(staleReview.status(),409);
+    await card(p,changed.id).getByText("Different prompt",{exact:false}).first().waitFor({timeout:22000});
+    const freshResponse=p.waitForResponse(r=>r.url().endsWith("/act")&&r.request().method()==="POST"&&r.request().postDataJSON().type==="answer"&&r.request().postDataJSON().taskId===changed.id);
+    await field(p,changed.id).fill("new");const fr=await freshResponse;assert.equal(fr.status(),200,JSON.stringify(await fr.json()));
+    const fresh=await db.answer.findUnique({where:{lessonInstanceId_taskId_studentId:{lessonInstanceId:l.id,taskId:changed.id,studentId:A.id}}});assert(JSON.stringify(fresh.payload).includes("new"));
+    const staleReview=await t.request.post("/api/class/"+l.id+"/act",{data:{type:"review",taskId:changed.id,ok:true,comment:"old prompt"}});assert.equal(staleReview.status(),409);
     assert.deepEqual((await db.answer.findUnique({where:{id:fresh.id}})).teacherReview,fresh.teacherReview);
-    const freshReview=await t.request.post("/api/class/"+l.id+"/act",{data:{type:"review",taskId:prior.id,taskRevision:changed.options.builderRevision,ok:true,comment:"current prompt"}});assert.equal(freshReview.status(),200);
+    const freshReview=await t.request.post("/api/class/"+l.id+"/act",{data:{type:"review",taskId:changed.id,taskRevision:changed.options.builderRevision,ok:true,comment:"current prompt"}});assert.equal(freshReview.status(),200);
 
     const oldRes=await p.request.post("/api/class/"+l.id+"/act",{data:{type:"answer",taskId:unchanged.id,key:"val",value:{"0:0":"old"},homework:true,generation:0}});assert.equal(oldRes.status(),200);
     await p.evaluate(()=>window.dropEvents=[]);
@@ -100,13 +123,20 @@ async function main(){
     const recTask=await task(M.id,"Legacy record exercise","record","Describe the first situation.");
     const l=await db.lessonInstance.create({data:{teacherId:teacher.id,studentId:A.id,templateId:L.id,status:"PLANNED",startsAt:new Date(),homework:{create:{taskIds:[recTask.id],manual:true}}}});
     for(const page of [t,p]){const r=await page.goto("/class/"+l.id+"?tab=homework&err=0",{waitUntil:"domcontentloaded"});assert.equal(r.status(),200);await card(page,recTask.id).waitFor();}
-    await openEdit(recTask.id);await dlg().locator("textarea.tedta").fill("Describe a different situation.");await saveEdit();
-    const changed=await db.task.findUniqueOrThrow({where:{id:recTask.id}});assert.equal(changed.content,"Describe a different situation.");assert.equal(typeof changed.options.builderRevision,"string");
+    await openEdit(recTask.id);await dlg().locator("textarea.tedta").fill("Describe a different situation.");await saveEdit(true);
+    const changed=await db.task.findFirstOrThrow({where:{templateId:M.id,section:"lesson",title:recTask.title}});
+    assert.equal(changed.options.previousCardId,recTask.id);
+    assert.equal((await db.task.findUniqueOrThrow({where:{id:recTask.id}})).content,recTask.content);
+    assert((await db.homework.findFirstOrThrow({where:{lessonInstanceId:l.id}})).taskIds.includes(changed.id));
+    assert.equal(changed.content,"Describe a different situation.");assert.equal(typeof changed.options.builderRevision,"string");
     // Opaque test bytes exercise the upload contract; no real speech/media.
     const file={name:"fixture.webm",mimeType:"audio/webm",buffer:Buffer.from("synthetic upload fixture")};
-    const endpoint="/api/class/"+l.id+"/recording/"+recTask.id;
+    const path="/api/class/"+l.id+"/recording/";
+    const outdated=await p.request.post(path+recTask.id,{multipart:{file,generation:"0"}});
+    assert([400,403,404,409].includes(outdated.status()),String(outdated.status()));
+    const endpoint=path+changed.id;
     const stale=await p.request.post(endpoint,{multipart:{file,generation:"0"}});assert.equal(stale.status(),409);
-    const where={lessonInstanceId_taskId_studentId:{lessonInstanceId:l.id,taskId:recTask.id,studentId:A.id}};
+    const where={lessonInstanceId_taskId_studentId:{lessonInstanceId:l.id,taskId:changed.id,studentId:A.id}};
     const before=await db.answer.findUnique({where});assert(!before||Object.keys(before.payload).length===0);
     const fresh=await p.request.post(endpoint,{multipart:{file,generation:"0",taskRevision:changed.options.builderRevision}});assert.equal(fresh.status(),200);const data=await fresh.json();
     const saved=await db.answer.findUniqueOrThrow({where});assert.equal(saved.payload.recording,data.recording);

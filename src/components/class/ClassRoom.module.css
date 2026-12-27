@@ -1212,3 +1212,10 @@
     justify-content: flex-end;
   }
 }
+
+.openCourse { flex: none; }
+@media (max-width: 840px) {
+  .top .openCourse { white-space: normal; font-size: 12px; padding: 5px 8px; }
+  .courseHeading { flex-wrap: wrap; }
+  .courseHeading :global(.cls-crumb) { flex: 1 1 100%; }
+}

@@ -9,7 +9,7 @@ export async function weekView(studentId: string | null, tz: string, w: string |
   const todayIso = isoDay(new Date(), tz);
   const monday = mondayOf(parseIsoDay(w) ? w! : todayIso);
   const from = dayStart(monday, tz), to = dayStart(addDaysIso(monday, 7), tz);
-  const rows = s ? await db.lessonInstance.findMany({ where: { studentId: s.id, startsAt: { gte: from, lt: to }, status: { not: "MISSED" } }, include: { template: true }, orderBy: { startsAt: "asc" } }) : [];
+  const rows = s ? await db.lessonInstance.findMany({ where: { studentId: s.id, startsAt: { gte: from, lt: to }, status: { not: "MISSED" } }, include: { template: { select: { title: true, recipients: { where: { studentId: s.id }, select: { studentId: true } } } } }, orderBy: { startsAt: "asc" } }) : [];
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const now = new Date();
   const lessons = rows.map((l) => {
