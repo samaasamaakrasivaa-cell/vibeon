@@ -384,6 +384,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // ── общие заметки урока ученика: пишут и ученик, и учитель; у каждого ученика группы — свои
     case "snote":
     case "note": {
+      // A new login in a second tab must not redirect a buffered write.
+      if (body.actorId !== undefined && body.actorId !== by) return bad("session");
       const broadcast = teacher && body.type === "note";
       const target = broadcast ? host : tg;
       if (!target || (!broadcast && !target.studentId)) return bad("student");

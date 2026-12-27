@@ -1,3 +1,4 @@
+import { learnerRoomEvent } from "@/lib/class/room-recovery";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import type { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
@@ -27,17 +28,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         return;
       }
       const send = (event: string, data: unknown) => {
-        if (acc.role === "student" && ["word", "answer", "review", "retry", "snote"].includes(event) &&
-            (data as { sid: string }).sid !== acc.own.studentId) return;
-        if (acc.role === "student" && (event === "notepoint" || event === "note")) {
-          const { sid, who } = data as { sid?: string; who?: string };
-          if ((event === "notepoint" ? !!sid : who !== "teacher") && sid !== acc.own.studentId) return;
-        }
+        if (acc.role === "student" && !learnerRoomEvent(event, data, acc.own.studentId)) return;
         if (acc.role === "student" && event === "retry") {
           const retry = data as { payload?: Record<string, unknown> };
           if (retry.payload) data = { ...retry, payload: publicLearnerAnswer(retry.payload) };
         }
-        if (event === "classPosition" && acc.role !== "teacher") return;
         if (event === "classPositionRequest" && acc.role !== "student") return;
         if (event === "chatRead") {
           const { reader, sender } = data as { reader?: string; sender?: string };

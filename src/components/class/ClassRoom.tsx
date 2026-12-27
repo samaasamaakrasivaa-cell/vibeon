@@ -50,6 +50,7 @@ import { LogoMark } from "../Logo";
 import { PlanReviewCtx } from "../tasks/PlanReview";
 import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap, recoverLearnerAnswerMap, sameAnswerScope, publicLearnerAnswer, canRecoverLessonAnswer, type AnswerScope, type LearnerAnswerSnapshot } from "@/lib/class/lesson-answers";
+import { expiredRoomCommand } from "@/lib/class/room-recovery";
 import { liveWriteDelay } from "@/lib/class/live-write";
 import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
@@ -707,7 +708,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (last.lesson !== d.id || at <= Math.max(last.at, pinnedAt) || (commandPin !== undefined && commandPin !== pinnedAt)) return;
     // Use server time, not the device wall clock. Consume an expired command
     // so a slower RSC response cannot replay it after the learner resumes.
-    if (serverClock.current !== null && Date.now() + serverClock.current - at > 60_000) {
+    if (expiredRoomCommand(at, serverClock.current === null ? null : Date.now() + serverClock.current)) {
       lastStudentNavigation.current = { lesson: d.id, at };
       return;
     }
@@ -1022,10 +1023,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
   const saveSharedNote = useCallback(async (sid: string, text: string, base: string, keepalive: boolean) => {
     const result = await rawSend(sid === TEACHER_NOTE ? "note" : "snote",
-      { text, base, ...(gTeacher && sid !== TEACHER_NOTE ? { studentId: sid } : {}) }, keepalive);
+      { text, base, actorId: d.me.id, ...(gTeacher && sid !== TEACHER_NOTE ? { studentId: sid } : {}) }, keepalive);
     room.invalidate();
     return result;
-  }, [rawSend, gTeacher, room]);
+  }, [rawSend, gTeacher, room, d.me.id]);
   const shared = useSharedNotes(d, connected, saveSharedNote);
   useLayoutEffect(() => {
     receiveNote.current = shared.receive;
@@ -2439,8 +2440,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <div className={styles.heading}>
               <div className={styles.courseHeading}>
                 <div className="cls-crumb">
-                  {!connected && !d.preview && <small role="status">{en ? "Reconnecting…" : "Восстанавливаем связь…"}</small>}
-                  <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>
+                  {!connected && !d.preview
+                    ? <small role="status">{en ? "Reconnecting…" : "Восстанавливаем связь…"}</small>
+                    : <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>}
                   <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
                 </div>
                 {teacher && !d.preview && d.meeting && meeting && <MeetingControls key={d.id} meeting={meeting}

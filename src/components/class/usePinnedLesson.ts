@@ -64,7 +64,6 @@ export function usePinnedLesson(
           result,
         );
         if (decision === "refresh") {
-          if (!navigator.onLine) return;
           const pin = result.templateId !== view.templateId || result.pinnedAt !== view.pinnedAt;
           view.refresh(pin ? "pin" : "material");
           // The page refresh may have started before this pin was saved.

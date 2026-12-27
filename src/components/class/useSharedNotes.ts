@@ -78,7 +78,6 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
     if (note.state === "draft" || note.state === "saving" || note.state === "error" || note.state === "conflict") {
       if (text === note.inFlight) return;
       note.state = text === note.text ? "saved" : "conflict";
-
     } else {
       note.text = text;
       note.state = "";
