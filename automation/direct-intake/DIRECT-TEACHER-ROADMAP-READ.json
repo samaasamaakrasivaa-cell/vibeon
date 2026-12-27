@@ -5,10 +5,13 @@
   "key": "DIRECT-TEACHER-ROADMAP-READ",
   "owner": "teacher-schedule",
   "progress": {
-    "base_sha": "171f1955b2a56fdbc0b1b5416200b21cc482602f",
+    "base_sha": "52c31ab631a9f0a94049cba2a27a82bed86720ba",
     "branch": "codex/teacher/roadmap-read",
-    "next": "Test server-only read model with synthetic data",
-    "stage": "implementation"
+    "head_sha": "fb1973ede8799dfe7f9c6380eaed54a617cfee59",
+    "next": "Verify CI and review read-only contract with coordinator before release",
+    "pr": 664,
+    "stage": "review",
+    "test_run": 52142606164
   },
   "release": null,
   "source": "direct",
