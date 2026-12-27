@@ -5,13 +5,13 @@
   "key": "STUDENT-MATERIALS-V2",
   "owner": "student",
   "progress": {
-    "base_sha": "a03bcbe628f650da1e71bebf89fc63d17a6e0c26",
+    "base_sha": "69480c04e79ae162ec3d453337ab724212399cf1",
     "branch": "codex/student/materials-v2",
-    "head_sha": "2b1cc59eeb5fe862a7682a30fbd7708ff172b9ea",
-    "next": "Сверка Tech Lead перед интеграцией и выпуск через основной канал",
+    "head_sha": "a98b2323e9cd75a217ca354704eee68c6a4359f7",
+    "next": "Сверка Tech Lead и последовательный выпуск через основной канал",
     "pr": 666,
     "stage": "review",
-    "test_run": 52145446208
+    "test_run": 52186518835
   },
   "release": null,
   "source": "direct",
