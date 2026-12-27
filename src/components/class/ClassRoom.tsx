@@ -35,7 +35,7 @@ import { DifficultyContext, DifficultySlot } from "../tasks/DifficultySlot";
 import { useDifficulties } from "./Difficulties";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { type NoteState, useSharedNotes } from "./useSharedNotes";
+import { TEACHER_NOTE, type NoteState, useSharedNotes } from "./useSharedNotes";
 import { linkedLessonTask, useClassResume } from "./class-resume";
 import { useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
@@ -50,6 +50,7 @@ import { LogoMark } from "../Logo";
 import { PlanReviewCtx } from "../tasks/PlanReview";
 import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap, recoverLearnerAnswerMap, sameAnswerScope, publicLearnerAnswer, canRecoverLessonAnswer, type AnswerScope, type LearnerAnswerSnapshot } from "@/lib/class/lesson-answers";
+import { expiredRoomCommand } from "@/lib/class/room-recovery";
 import { liveWriteDelay } from "@/lib/class/live-write";
 import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
@@ -68,7 +69,7 @@ import { Board, type BObj } from "./Board";
 import { LessonImage } from "./LessonImage";
 import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
-import { usePinnedLesson } from "./usePinnedLesson";
+import { type RoomState, usePinnedLesson } from "./usePinnedLesson";
 import { lessonWriting } from "@/lib/class/lesson-writing";
 import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
@@ -588,7 +589,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // подсказки правильных ответов у учителя (запоминаем выбор на этом устройстве)
   const [showKeys, setShowKeys] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("vibeon.keys") === "0") setShowKeys(false); } catch { /* приватный режим */ } }, []);
-  const [notes, setNotes] = useState({ teacher: d.note ?? "" });
+  const room = useMemo(() => ({
+    revision: 0, tag: undefined as string | undefined,
+    apply: (_now: number, _channel: string, _state?: RoomState) => {},
+    invalidate() { this.revision++; this.tag = undefined; },
+  }), [d.id, d.me.id, d.role, d.preview]);
   // общие заметки урока: у каждого ученика свои; пишут и он, и учитель
   const receiveNote = useRef<(sid: string, text: string) => void>(() => {});
   const [now, setNow] = useState(Date.now());
@@ -655,7 +660,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     // move the student from the card they are currently editing.
     if (!teacher) prepareStudentRefresh(reason === "pin");
     router.refresh();
-  }, () => { if (!teacher) retryStudentText(); });
+  }, () => { if (!teacher) retryStudentText(); }, room);
   const chooseTab = (next: ClassTab) => {
     setScrollTarget(null);
     const recovery = spotlightRecovery.current;
@@ -701,6 +706,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const at = navigationTime(view);
     const commandPin = navigationPin(view);
     if (last.lesson !== d.id || at <= Math.max(last.at, pinnedAt) || (commandPin !== undefined && commandPin !== pinnedAt)) return;
+    // Use server time, not the device wall clock. Consume an expired command
+    // so a slower RSC response cannot replay it after the learner resumes.
+    if (expiredRoomCommand(at, serverClock.current === null ? null : Date.now() + serverClock.current)) {
+      lastStudentNavigation.current = { lesson: d.id, at };
+      return;
+    }
     const destination = view.classNavigation;
     if (destination?.at === at) {
       if (destination.templateId !== d.templateId ||
@@ -904,8 +915,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (x.sender === d.me.id) setReadIds((previous) => new Set([...previous, ...ids]));
       else setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
     }
-    else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
-    else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) receiveNote.current(x.sid as string, x.text as string); }
+    else if (ev === "note" || ev === "snote") {
+      room.invalidate();
+      if (ev === "note" && x.who === "teacher") receiveNote.current(TEACHER_NOTE, x.text as string);
+      if (ev === "snote" && (teacher || x.sid === own)) receiveNote.current(x.sid as string, x.text as string);
+    }
     else if (ev === "retry") {
       // «Решить заново»: ответы задания — с чистого листа, прошлые — в попытках
       const taskId = x.taskId as string, who = x.sid as string;
@@ -974,13 +988,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.id, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson, prepareStudentRefresh, commitRetry, lessonStamp]);
+  }, [room, d.id, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson, prepareStudentRefresh, commitRetry, lessonStamp]);
   const lastChatConnection = useRef<string | null>(null);
   const reconnectCheck = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => reconnectCheck.current?.abort(), [lessonStamp]);
-  const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
+  const { connected, send: liveSend, reconcile, serverClock } = useLive(d.id, onEvent, () => {
     void recoverTeacherAnswers(true);
-    if (!teacher) checkPinnedLesson();
+    checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
       // An RSC response from a different build can cause Next to replace
       // both documents. Keep the open editors and the independent JSON/SSE
@@ -1007,10 +1021,24 @@ export function ClassRoom({ d }: { d: ClassData }) {
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
-  const saveSharedNote = useCallback((sid: string, text: string, keepalive: boolean) =>
-    rawSend("snote", { text, ...(gTeacher ? { studentId: sid } : {}) }, keepalive), [rawSend, gTeacher]);
+  const saveSharedNote = useCallback(async (sid: string, text: string, base: string, keepalive: boolean) => {
+    const result = await rawSend(sid === TEACHER_NOTE ? "note" : "snote",
+      { text, base, actorId: d.me.id, ...(gTeacher && sid !== TEACHER_NOTE ? { studentId: sid } : {}) }, keepalive);
+    room.invalidate();
+    return result;
+  }, [rawSend, gTeacher, room, d.me.id]);
   const shared = useSharedNotes(d, connected, saveSharedNote);
-  useLayoutEffect(() => { receiveNote.current = shared.receive; }, [shared.receive]);
+  useLayoutEffect(() => {
+    receiveNote.current = shared.receive;
+    room.apply = (now, channel, state) => {
+      serverClock.current = now - Date.now();
+      reconcile.current(channel);
+      if (!state) return;
+      shared.receive(TEACHER_NOTE, state.teacher);
+      for (const { sid, text } of state.notes) shared.receive(sid, text);
+      if (!teacher && state.navigation) showStudentNavigation({ ...state.navigation, hidden: live.hidden }, hw);
+    };
+  }, [room, shared.receive, serverClock, reconcile, teacher, showStudentNavigation, live.hidden, hw]);
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   const [savedHomeworkEdits, setSavedHomeworkEdits] = useState<{ lesson: string; tasks: Set<string> }>();
@@ -2412,7 +2440,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <div className={styles.heading}>
               <div className={styles.courseHeading}>
                 <div className="cls-crumb">
-                  <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>
+                  {!connected && !d.preview
+                    ? <small role="status">{en ? "Reconnecting…" : "Восстанавливаем связь…"}</small>
+                    : <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>}
                   <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
                 </div>
                 {teacher && !d.preview && d.meeting && meeting && <MeetingControls key={d.id} meeting={meeting}
@@ -2809,14 +2839,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
             )}
             {teacher && (
               <section className={`${styles.sideCard} ${styles.sideActions}`} aria-label={t("cls.actions")}>
-                <NoteBox key="note" title={t("cls.teacherNote")} value={notes.teacher} onSave={(v) => send("note", { text: v })} />
+                <NoteBox title={t("cls.teacherNote")} value={shared.value(TEACHER_NOTE)} state={shared.state(TEACHER_NOTE)}
+                  onChange={v => shared.change(TEACHER_NOTE, v)} onSave={shared.commit} />
                 <button type="button" className="btn secondary w-full" onClick={() => setDlg("hwc")}><Icon name="inbox" size="sm" />{t("cls.hwComment")}{hw.teacherComment ? " (1)" : ""}</button>
                 <button type="button" className="btn secondary w-full" onClick={() => setDlg("fb")}><Icon name="msg" size="sm" />{t("cls.feedback")}</button>
                 <button type="button" className="btn secondary w-full cls-cheer" onClick={() => setDlg("cheer")}><span aria-hidden="true">💛</span>{t("chr.btn")}</button>
                 <button type="button" className="btn primary w-full" onClick={() => setDlg("finish")}><Icon name="check" size="sm" />{t("cls.finish")}</button>
               </section>
             )}
-            {!teacher && notes.teacher && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{notes.teacher}</div>}
+            {!teacher && shared.value(TEACHER_NOTE) && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{shared.value(TEACHER_NOTE)}</div>}
             {!teacher && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
           </aside>
           {tab === "lesson" && cur && (
@@ -3872,13 +3903,17 @@ function SharedNotes({ value, onChange, state, who, hint, all, onPick, flash, po
   );
 }
 
-function NoteBox({ title, value, onSave }: { title: string; value: string; onSave: (v: string) => void }) {
-  const [v, setV] = useState(value);
-  useEffect(() => { setV(value); }, [value]);
+function NoteBox({ title, value, state, onChange, onSave }: {
+  title: string; value: string; state: NoteState; onChange: (v: string) => void; onSave: () => void;
+}) {
+  const { t, lang } = useT();
   return (
     <div className="bld-out">
       <div className="cardtitle">{title}</div>
-      <textarea className="textarea" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} aria-label={title} />
+      <textarea className="textarea" maxLength={4000} value={value} onChange={e => onChange(e.target.value)} onBlur={onSave} aria-label={title} />
+      <span className="small muted" role="status">{state === "error" ? t("cls.snoteSaveFailed") :
+        state === "conflict" ? (lang === "ru" ? "Заметка изменилась. В поле ваш черновик. Отредактируйте его, чтобы сохранить." :
+          "The note changed. This is your draft. Edit it to save.") : state === "saving" ? "…" : state === "saved" ? "✓" : ""}</span>
     </div>
   );
 }

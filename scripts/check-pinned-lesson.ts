@@ -75,3 +75,21 @@ const digests = args.tasks.map(row => {
 assert.equal(materialRevision({ ...args, tasks: digests }), baseline);
 assert.equal(materialRevision({ ...args, tasks: [...args.tasks].reverse() }), baseline, "database row order must not affect fingerprint");
 console.log("Material revision: visible content/order/rubric, assignment scope, privacy, no-op tags and SQL/page parity passed.");
+
+import { learnerRoomEvent, expiredRoomCommand } from "../src/lib/class/room-recovery";
+import { navigationTime } from "../src/lib/class/navigation";
+
+for (const event of ["snote", "note", "word", "answer", "review", "retry", "notepoint"]) {
+  assert.equal(learnerRoomEvent(event, { sid: "a" }, "a"), true);
+  assert.equal(learnerRoomEvent(event, { sid: "b" }, "a"), false);
+  assert.equal(learnerRoomEvent(event, {}, "a"), false);
+}
+assert.equal(learnerRoomEvent("note", { who: "teacher" }, "a"), true);
+assert.equal(learnerRoomEvent("notepoint", { sid: null }, "a"), true);
+assert.equal(learnerRoomEvent("classPosition", { sid: "a" }, "a"), false);
+assert.equal(learnerRoomEvent("presence", {}, "a"), true);
+const command = navigationTime({ spotlight: { at: 500 }, classNavigation: { at: 900, tab: "lesson", rubricId: "r1", templateId: "lesson-a" } });
+assert.equal(command, 900);
+assert.equal(expiredRoomCommand(command, 60_900), false);
+assert.equal(expiredRoomCommand(command, 60_901), true);
+console.log("Room recovery: wire isolation and command expiry passed.");
