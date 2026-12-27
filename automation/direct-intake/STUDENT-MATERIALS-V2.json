@@ -5,10 +5,13 @@
   "key": "STUDENT-MATERIALS-V2",
   "owner": "student",
   "progress": {
-    "base_sha": "52c31ab631a9f0a94049cba2a27a82bed86720ba",
+    "base_sha": "a03bcbe628f650da1e71bebf89fc63d17a6e0c26",
     "branch": "codex/student/materials-v2",
-    "next": "Реализация V2, проверка независимого доступа и синхронизации",
-    "stage": "implementation"
+    "head_sha": "2b1cc59eeb5fe862a7682a30fbd7708ff172b9ea",
+    "next": "Сверка Tech Lead перед интеграцией и выпуск через основной канал",
+    "pr": 666,
+    "stage": "review",
+    "test_run": 52145446208
   },
   "release": null,
   "source": "direct",
