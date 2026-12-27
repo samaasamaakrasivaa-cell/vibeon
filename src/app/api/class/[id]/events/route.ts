@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { classAccess } from "@/lib/live/access";
-import { join, leave, online, publish, subscribe } from "@/lib/live/bus";
+import { join, leave, online, publish, roomChannel, subscribe } from "@/lib/live/bus";
 import type { LessonFinishedEvent } from "@/lib/live/lesson-session";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const acc = await classAccess(id, user);
   if (!acc) return new Response("forbidden", { status: 403 });
   const ch = `class:${acc.host.id}`; // у группового занятия класс общий
+  const channel = roomChannel(acc.host.id);
   const enc = new TextEncoder();
   const conn = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let cleanup = () => {};
@@ -26,8 +27,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         return;
       }
       const send = (event: string, data: unknown) => {
-        if (acc.role === "student" && ["word", "answer", "review", "retry"].includes(event) &&
+        if (acc.role === "student" && ["word", "answer", "review", "retry", "snote"].includes(event) &&
             (data as { sid: string }).sid !== acc.own.studentId) return;
+        if (acc.role === "student" && (event === "notepoint" || event === "note")) {
+          const { sid, who } = data as { sid?: string; who?: string };
+          if ((event === "notepoint" ? !!sid : who !== "teacher") && sid !== acc.own.studentId) return;
+        }
         if (acc.role === "student" && event === "retry") {
           const retry = data as { payload?: Record<string, unknown> };
           if (retry.payload) data = { ...retry, payload: publicLearnerAnswer(retry.payload) };
@@ -69,6 +74,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const groupId = acc.group ? acc.host.groupId ?? acc.lesson.groupId : null;
       const unsubChat = studentId ? subscribe(`chat:${studentId}`, send)
         : groupId ? subscribe(`group-chat-read:${groupId}`, send) : undefined;
+      send("room", { channel, now: Date.now() });
       join(ch, user.id, conn);
       publish(ch, "presence", { online: online(ch) });
       if (acc.role === "teacher") publish(ch, "classPositionRequest", {});

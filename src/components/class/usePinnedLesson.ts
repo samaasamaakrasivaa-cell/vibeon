@@ -1,5 +1,6 @@
 "use client";
 
+import type { LiveState } from "@/lib/live/access";
 import { pinnedLessonDecision } from "@/lib/class/pinned-lesson";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -7,13 +8,20 @@ const CHECK_INTERVAL_MS = 5_000;
 const MISMATCH_RETRY_MS = 1_000;
 const MAX_MISMATCH_RETRIES = 5;
 
+export type RoomState = {
+  teacher: string;
+  notes: { sid: string; text: string }[];
+  navigation?: Pick<LiveState, "spotlight" | "classNavigation">;
+};
+
 /** Recheck the pinned lesson even if a one-off stream event was lost. */
 export function usePinnedLesson(
   lessonId: string, templateId: string | null, pinnedAt: number, materialRevision: string, preview: boolean, enabled: boolean,
   refresh: (reason: "pin" | "material") => void, onCurrent: () => void,
+  room: { revision: number; tag?: string; apply: (now: number, channel: string, state?: RoomState) => void },
 ) {
-  const current = useRef({ lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent });
-  current.current = { lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent };
+  const current = useRef({ lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent, room });
+  current.current = { lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent, room };
   const checkRef = useRef<() => void>(() => {});
   const check = useCallback(() => checkRef.current(), []);
 
@@ -27,15 +35,17 @@ export function usePinnedLesson(
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const reconcile = async () => {
       if (!active) return;
-      if (document.hidden || !navigator.onLine) return;
+      if (document.hidden) return;
       if (running) { checkAgain = true; return; }
       running = true;
       const requestedView = current.current;
+      const revision = room.revision;
       request = new AbortController();
       const timeout = setTimeout(() => request?.abort(), 8_000);
       try {
         const response = await fetch(`/api/class/${lessonId}/template${preview ? "?preview=student" : ""}`, {
           cache: "no-store",
+          headers: preview ? {} : { "X-Class-State": room.tag ?? "initial" },
           signal: request.signal,
         });
         if (!response.ok) return;
@@ -66,6 +76,13 @@ export function usePinnedLesson(
         } else if (decision === "current") {
           mismatches = 0;
           view.onCurrent();
+          // An event or POST committed while this read was in flight.
+          // Never acknowledge its older snapshot, even if the text is equal.
+          if (view.room === room && revision === room.revision && result.room && !preview) {
+            const { now, channel, tag, state } = result.room;
+            room.apply(now, channel, state);
+            room.tag = tag;
+          }
         }
       } catch {
         // The next connection, foreground event or interval will try again.
@@ -94,7 +111,7 @@ export function usePinnedLesson(
       window.removeEventListener("online", run);
       clearInterval(interval);
     };
-  }, [enabled, lessonId, preview]);
+  }, [enabled, lessonId, preview, room]);
 
   // A refresh may have started before the teacher pinned another lesson.
   useEffect(check, [check, enabled, lessonId, templateId, pinnedAt, materialRevision]);

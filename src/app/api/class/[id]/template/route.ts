@@ -12,6 +12,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const access = await classAccess(id, user);
   if (!access) return new Response(null, { status: 403, headers });
   const preview = access.role === "teacher" && new URL(req.url).searchParams.get("preview") === "student";
-  const state = await loadMaterialRevision(access, preview);
+  const state = await loadMaterialRevision(access, preview, preview ? null : req.headers.get("X-Class-State"));
   return state ? Response.json(state, { headers }) : new Response(null, { status: 409, headers });
 }

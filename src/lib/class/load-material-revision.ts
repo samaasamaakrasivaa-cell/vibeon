@@ -1,5 +1,7 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { roomChannel } from "../live/bus";
 import { db } from "../db";
 import type { classAccess, LiveState } from "../live/access";
 import { classroomHomework, homeworkTaskIds } from "./homework-template";
@@ -7,24 +9,22 @@ import { materialRevision, type MaterialTask } from "./material-revision";
 
 type Access = NonNullable<Awaited<ReturnType<typeof classAccess>>>;
 
-/** Only an opaque revision leaves this read-only endpoint. No answer or lesson
- * content is returned by it. In particular earlier homework is scoped to the
- * learner's own assignment, or the teacher's current group. */
-export async function loadMaterialRevision(access: Access, preview: boolean) {
+/** Metadata only by default. The live room also requests its own scoped state. */
+export async function loadMaterialRevision(access: Access, preview: boolean, known: string | null = null) {
   const role = access.role === "teacher" && !preview ? "teacher" : "student";
   const ids = role === "teacher" ? access.slot.map(member => member.id) : [access.lesson.id];
   const teacherId = access.host.teacherId;
   return db.$transaction(async tx => {
     const host = await tx.lessonInstance.findFirst({
       where: { id: access.host.id, teacherId },
-      select: { templateId: true, live: true },
+      select: { templateId: true, live: true, note: known !== null },
     });
     if (!host) return null;
     const templateId = host.templateId;
     const live = (host.live ?? {}) as LiveState;
     const members = await tx.lessonInstance.findMany({
       where: { id: { in: ids }, teacherId },
-      select: { id: true, studentId: true, templateId: true, live: true, homework: true },
+      select: { id: true, studentId: true, templateId: true, live: true, homework: true, studentNote: known !== null },
       orderBy: { id: "asc" },
     });
     if (!members.some(member => member.id === access.lesson.id && member.studentId === access.lesson.studentId))
@@ -51,8 +51,19 @@ export async function loadMaterialRevision(access: Access, preview: boolean) {
           ? Prisma.sql` OR t.id IN (${Prisma.join(earlierIds)})`
           : Prisma.empty})
     `) : [];
+    let room;
+    if (known !== null && !preview) {
+      // Do not expose raw live JSON, other pupils' notes or transient pointers.
+      const state = {
+        teacher: host.note ?? "",
+        notes: members.map(m => ({ sid: m.studentId ?? "_", text: m.studentNote ?? "" })),
+        navigation: role === "student" ? { spotlight: live.spotlight, classNavigation: live.classNavigation } : undefined,
+      };
+      const tag = createHash("sha256").update(JSON.stringify([access.host.id, role, templateId, live.templatePinnedAt, state])).digest("hex");
+      room = { tag, channel: roomChannel(access.host.id), now: Date.now(), state: known === tag ? undefined : state };
+    }
     return {
-      templateId, pinnedAt: live.templatePinnedAt ?? 0,
+      room, templateId, pinnedAt: live.templatePinnedAt ?? 0,
       materialRevision: materialRevision({
         role, template, tasks, assignments, liveHidden: live.hidden,
       }),
