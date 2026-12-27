@@ -62,6 +62,70 @@ def backup_tables(backup):
     tables = {t for t in REQUIRED_TABLES if re.search(r"TABLE DATA public \"?" + re.escape(t) + r"\"?(?:\s|$)", toc)}
     return tables == REQUIRED_TABLES
 
+def copy_counts(lines):
+    """Count pg_restore COPY rows; never retain or log a row's contents."""
+    totals = {t: 0 for t in REQUIRED_TABLES}
+    seen = set()
+    table = None
+    columns = []
+    reviews = done = 0
+    for line in lines:
+        line = line.rstrip(b"\r\n")
+        if table is None:
+            m = re.fullmatch(rb'COPY public\."?(LessonInstance|Answer|Homework|LessonTemplate|Task)"? \((.+)\) FROM stdin;', line)
+            if m:
+                table = m[1].decode("ascii")
+                if table in seen:
+                    raise ValueError("duplicate copy section")
+                seen.add(table)
+                columns = [x.strip().strip(b'"') for x in m[2].split(b",")]
+                if table == "Answer" and b"teacherReview" not in columns:
+                    raise ValueError("review column missing")
+                if table == "LessonInstance" and b"status" not in columns:
+                    raise ValueError("status column missing")
+        elif line == b"\\.":
+            table = None
+            columns = []
+        else:
+            fields = line.split(b"\t")
+            if len(fields) != len(columns):
+                raise ValueError("copy row width invalid")
+            totals[table] += 1
+            if table == "Answer" and fields[columns.index(b"teacherReview")] != b"\\N":
+                reviews += 1
+            if table == "LessonInstance" and fields[columns.index(b"status")] == b"DONE":
+                done += 1
+    if table is not None or seen != REQUIRED_TABLES:
+        raise ValueError("incomplete copy inventory")
+    return dict(lessons=totals["LessonInstance"], done_lessons=done, answers=totals["Answer"],
+                teacher_reviews=reviews, homework=totals["Homework"], templates=totals["LessonTemplate"], tasks=totals["Task"])
+
+def backup_counts(backup):
+    # Data stays in the server subprocess. Only counts cross the SSH boundary.
+    import signal
+    p = backup.path / "database.dump"
+    fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)
+    cmd = ["docker", "exec", "-i", "vibeon-db-1", "pg_restore", "--data-only", "--schema=public", "--file=-"]
+    cmd.extend("--table=" + t for t in sorted(REQUIRED_TABLES))
+    with os.fdopen(fd, "rb") as stream:
+        proc = subprocess.Popen(cmd, stdin=stream, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        def alarm(signum, frame):
+            raise TimeoutError("backup aggregate verification timed out")
+        previous = signal.signal(signal.SIGALRM, alarm)
+        signal.alarm(90)
+        try:
+            with proc.stdout:
+                counted = copy_counts(proc.stdout)
+            if proc.wait(timeout=5):
+                raise ValueError("restore list failed")
+            return counted
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
 def mounts_match(container, volume, destination):
     rows = json.loads(docker("inspect", "--format", "{{json .Mounts}}", container))
     matches = [r for r in rows if r.get("Destination") == destination]
@@ -99,6 +163,7 @@ def inspect():
         protected |= backup_images
         if not backups or not ret.confirm_replacements(backups, count=1) or not backup_tables(backups[0]):
             raise ValueError("latest verified backup invalid")
+        recovered_counts = backup_counts(backups[0])
         for i in protected:
             if docker("image", "inspect", "--format", "{{.Id}}", i) != i:
                 raise ValueError("recovery image unavailable")
@@ -144,7 +209,7 @@ def inspect():
             raise ValueError("history count invalid")
         return {"status":"read_only", "revision":rev, "persistent_volumes_confirmed":True,
                 "verified_full_backup_count":len(backups), "latest_backup_checksum_and_toc_ok":True,
-                "latest_backup_utc":backups[0].timestamp.isoformat(), "latest_backup_bytes":backups[0].bytes,
+                "latest_backup_history_counts": recovered_counts, "latest_backup_utc":backups[0].timestamp.isoformat(), "latest_backup_bytes":backups[0].bytes,
                 "db_bytes":db, "uploads_bytes":uploads, "floor_margin_bytes":before["minimum_space_margin_bytes"],
                 "archive_bytes":ARCHIVE_BYTES, "projected_margin_bytes":forecast["minimum_space_margin_bytes"], 
                 "counts":dict(zip(("lessons","done_lessons","answers","teacher_reviews","homework"),map(int,counts))),
