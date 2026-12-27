@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-SYNC-LOG-DEC27",
   "owner": "live-classroom-06",
   "progress": {
-    "base_sha": "69480c04e79ae162ec3d453337ab724212399cf1",
+    "base_sha": "895c8c58c8fcba45f3ab4545f3ef72633f255de6",
     "branch": "codex/live-classroom/667-room-journal",
-    "head_sha": "a6fbfa448f6e59b32cadcd41f8b359028bb51b74",
-    "next": "Coordinator approval for sequential release after #669",
+    "head_sha": "72ec6bac5127b421a25ee65ecbd416030e84d04e",
+    "next": "Confirm checks on integrated main after #666 before sequential release",
     "pr": 668,
     "stage": "review",
-    "test_run": 52186408798
+    "test_run": 52187768044
   },
   "release": null,
   "source": "direct",
