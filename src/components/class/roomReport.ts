@@ -18,7 +18,7 @@ export function roomReport() {
     mark(event: Signal, delay = 0, status = 0) {
       const at = Date.now();
       if (["answer", "snote", "receive-note", "heartbeat", "reconcile"].includes(event) &&
-          status < 400 && delay < (event === "heartbeat" ? 26000 : 1500)) {
+          (status >= 200 && status < 300 || event === "heartbeat" || event === "receive-note") && delay < (event === "heartbeat" ? 26000 : 1500)) {
         if (at - (sampled.get(event) ?? 0) < (event === "heartbeat" || event === "reconcile" ? 60000 : 10000)) return;
         sampled.set(event, at);
       }

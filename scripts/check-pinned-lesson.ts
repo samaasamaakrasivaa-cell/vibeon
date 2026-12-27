@@ -93,3 +93,8 @@ assert.equal(command, 900);
 assert.equal(expiredRoomCommand(command, 60_900), false);
 assert.equal(expiredRoomCommand(command, 60_901), true);
 console.log("Room recovery: wire isolation and command expiry passed.");
+
+import { decodeReport, range } from "../src/lib/class/room-signals";
+assert.equal(decodeReport(JSON.stringify(["abcdef123456", "", [[1, 200, 0, 0, "unexpected"]]])), undefined);
+assert.equal(range("2026-12-27", "09:20", "09:30", Date.parse("2026-12-27T07:00Z"))?.from,
+  Date.parse("2026-12-27T06:20Z"));

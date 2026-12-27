@@ -8,7 +8,7 @@ const labels: Record<Signal, string> = {
   open: "Подключение", reopen: "Переподключение", close: "Поток закрыт", error: "Ошибка потока",
   offline: "Нет сети", online: "Сеть вернулась", resume: "Возврат во вкладку", heartbeat: "Интервал присутствия",
   silent: "Поток замолчал", "channel-change": "Смена канала", reconcile: "Сверка", "read-error": "Ошибка сверки",
-  "repair-note": "Заметка обновлена при сверке", "repair-navigation": "Команда восстановлена при сверке",
+  "repair-note": "Расхождение заметки при сверке", "repair-navigation": "Команда восстановлена при сверке",
   "receive-note": "Заметка получена по SSE", "receive-navigation": "Команда получена по SSE",
   answer: "Ответ", note: "Итоговая заметка", snote: "Общая заметка", show: "Показать ученику",
   here: "Перенести сюда", notepoint: "Указание на заметку",
