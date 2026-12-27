@@ -22,6 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     [
       { href: "/admin/kb", label: t("adm.nav.kb"), icon: "book" as const },
       { href: "/admin/support", label: t("nav.support"), icon: "msg" as const, count: waiting },
+      { href: "/admin/class-sync", label: "Связь на уроках", icon: "chart" as const },
     ],
   ];
   return (

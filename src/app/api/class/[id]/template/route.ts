@@ -1,3 +1,4 @@
+import { clientJournal } from "@/lib/live/journal";
 import { getSessionUser } from "@/lib/auth/session";
 import { classAccess } from "@/lib/live/access";
 import { loadMaterialRevision } from "@/lib/class/load-material-revision";
@@ -12,6 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const access = await classAccess(id, user);
   if (!access) return new Response(null, { status: 403, headers });
   const preview = access.role === "teacher" && new URL(req.url).searchParams.get("preview") === "student";
+  if (!preview) clientJournal(access.host.id, user.id, access.role, req.headers.get("X-Class-Diagnostics"));
   const state = await loadMaterialRevision(access, preview, preview ? null : req.headers.get("X-Class-State"));
   return state ? Response.json(state, { headers }) : new Response(null, { status: 409, headers });
 }

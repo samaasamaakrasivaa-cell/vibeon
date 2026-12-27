@@ -34,6 +34,8 @@ import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messa
 import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
 import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
 import { buildLessonSummary } from "@/lib/lessons/summary";
+import { journal } from "@/lib/live/journal";
+import { actionSignal } from "@/lib/class/room-signals";
 import { NextResponse, type NextRequest } from "next/server";
 import { carriedOne, isEmptyPayload } from "@/lib/class/carry";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
@@ -171,6 +173,19 @@ async function saveHomeworkIssues(
 
 /** Все действия в классе. Тело: { type, ...данные }. Изменения сразу рассылаются участникам. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  let record: ((status: number) => void) | undefined;
+  try {
+    const response = await act(req, params, handler => { record = handler; });
+    record?.(response.status);
+    return response;
+  } catch (error) {
+    record?.(500);
+    throw error;
+  }
+}
+
+async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (record: (status: number) => void) => void) {
+  const started = Date.now();
   const user = await getSessionUser();
   const { id } = await params;
   if (!user) return NextResponse.json({ ok: false }, { status: 401 });
@@ -182,6 +197,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const ch = `class:${host.id}`; // у группового занятия класс общий
   const body = await req.json().catch(() => null);
   if (!body || typeof body.type !== "string") return bad();
+  const metric = actionSignal(body.type, body.patch);
+  if (metric) observe(status => journal(host.id, user.id, role, metric, Date.now() - started, status));
   const by = user.id;
   // чей урок: ученик — свой; учитель в группе — выбранный ученик (studentId), иначе — этот урок
   const tg = role === "student" ? acc.own! : group ? slot.find((x) => x.studentId && x.studentId === str(body.studentId, 60)) ?? null : lesson;

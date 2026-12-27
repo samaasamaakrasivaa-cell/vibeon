@@ -85,6 +85,7 @@ export function useSharedNotes(d: ClassData, connected: boolean, save: Save) {
     note.confirmed = text;
     if (note.state) persist(sid, note);
     redraw();
+    return true;
   }, [persist, store]);
 
   const previous = useRef<Record<string, string>>({});
