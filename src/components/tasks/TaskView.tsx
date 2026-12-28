@@ -88,10 +88,11 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
   useEffect(() => { if (!open) setDraft(note); }, [note, open]);
   useEffect(() => {
     if (!open) return;
-    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) {
+    const off = (e: MouseEvent) => {
+      if (!box.current || box.current.contains(e.target as Node)) return;
       box.current.querySelector("textarea")?.blur();
       setOpen(false);
-    } };
+    };
     document.addEventListener("mousedown", off);
     return () => document.removeEventListener("mousedown", off);
   }, [open]);
@@ -101,17 +102,22 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
   if (role === "guest") return null;
   const student = role === "student";
   const dots = hist.length <= 3 ? hist : [hist[0], hist[1], hist[hist.length - 1]];
+  const gapMenu = gapIndex !== undefined && !discussion;
+  const attempts = hist.map((h, i) => (
+    <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>
+  ));
   const history = <>
     {key && !student && !noKey && <span className="tk-tries-ans">✓ {answer}</span>}
     {student && hist.length > 0 && <b className="small">{t("tk.myTries")}</b>}
-    {hist.length ? <span className="tk-attempts">{hist.map((h, i) => <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>)}</span> : <span className="muted">{t("tk.noTries")}</span>}
+    {attempts.length ? (gapMenu ? <span className="tk-attempts">{attempts}</span> : attempts)
+      : <span className="muted">{t("tk.noTries")}</span>}
   </>;
   if (discussion && comment) return <HomeworkThread taskId={tid} row={k} legacy={notes[k]} {...comment}
     attempts={{ dots: dots.map(({ ok }) => ok), history: <div className="hw-attempt-history">{history}</div> }} />;
   // ученик видит свои точки, если уже отвечал или учитель оставил комментарий
   if (student && !hist.length && !note) return null;
   return (
-    <span ref={box} className="tk-tries" onKeyDown={e => {
+    <span ref={box} className={gapMenu ? "tk-tries tk-gap-menu" : "tk-tries"} onKeyDown={e => {
       if (open && e.key === "Escape") {
         e.stopPropagation();
         box.current?.querySelector("button")?.focus({ preventScroll: true });
@@ -127,7 +133,7 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
       </button>
       {open && (
         <span className="tk-tries-pop on" style={{ position: "fixed" }}>
-          {!student && <b>{t("tk.tries")}</b>}
+          {gapMenu && !student && <b>{t("tk.tries")}</b>}
           {history}
           {!discussion && (student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
             {flag && <button type="button" className="tk-comment-toggle" aria-expanded={editing} onClick={() => setEditing(!editing)}>
@@ -135,7 +141,7 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
             </button>}
             {flag && !editing ? note && <span className="tk-gnote-txt">{note}</span> : <>
               <textarea autoFocus={!!flag} className="tk-tries-note" rows={2} value={draft} placeholder={t("tk.notePh")} aria-label={t("tk.notePh")}
-              onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
+                onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
               <span className="small muted">{t("tk.noteHint")}</span>
             </>}
             {flag?.control}

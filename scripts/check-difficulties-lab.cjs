@@ -18,11 +18,10 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     const url = "/api/class/" + lessonId + "/difficulties";
     const card = (p, task) => p.locator("#task-" + task.id);
     const flag = (task, index) => card(t, task).locator('[data-difficulty="' + index + '"]');
-    const marked = (task, index, on) => t.waitForFunction(([id, i, expected]) =>
-      {
-        const el = document.querySelector('#task-' + id + ' [data-difficulty="' + i + '"]');
-        return el && !el.disabled && (el.dataset.marked ?? el.getAttribute("aria-pressed")) === String(expected);
-      }, [task.id, index, on], { timeout: 8000 });
+    const marked = (task, index, on) => t.waitForFunction(([id, i, expected]) => {
+      const el = document.querySelector('#task-' + id + ' [data-difficulty="' + i + '"]');
+      return el && !el.disabled && (el.dataset.marked ?? el.getAttribute("aria-pressed")) === String(expected);
+    }, [task.id, index, on], { timeout: 8000 });
     const clickFlag = async (task, index) => {
       const trigger = flag(task, index);
       if (task !== gap) return trigger.click();

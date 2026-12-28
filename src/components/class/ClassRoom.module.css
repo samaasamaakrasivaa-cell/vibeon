@@ -1248,7 +1248,7 @@
 }
 .call :global(.btn):hover { filter: brightness(.95); }
 :global(.as-student) .session { width: 176px; }
-:global(.as-student) .call a:global(.cls-call) { background: var(--accent-bg); color: var(--accent-text); min-height: 58px; font-size: 14px; }
+:global(.as-student) .call a:global(.cls-call) { background: var(--accent-bg); color: var(--accent-text); min-height: 58px; font-size: 14px; text-align:center; text-wrap:balance; }
 .session .meeting { width: 100%; max-width: none; }
 .session .meetingButton { width: 100%; min-height: 39px; }
 .tools, .exitLanguage, .classPresence { gap: 8px; }

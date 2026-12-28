@@ -95,7 +95,7 @@ export function useDifficulties(d: ClassData, answers: Record<string, Answers>, 
           <path d="M4 18V3q3-2 6 0t6 0v9q-3 2-6 0t-6 0" /></svg>}
         {menu && action}
       </button>;
-      return { control, marked: !!existing, failed, label };
+      return { control, marked: !!existing, failed };
     };
   };
   const list = (go: (flag: Difficulty) => void) => !url ? null : <>
