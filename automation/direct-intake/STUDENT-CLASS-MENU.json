@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "7031a2f3ed51b5083f9938e2dfbd53bbcf4e5cd7",
     "branch": "codex/student/class-menu-grid",
-    "head_sha": "f847fea40491629e3e4720e6b03e742602c0d7de",
-    "next": "Independent review by coordinator for the exact tested head. Verify CI before merge.",
+    "head_sha": "44bae10df3fd2befd62b8d0f4f83b9830535d75f",
+    "next": "Independent review by coordinator for menu and header including homework isolation. Check exact CI before merge.",
     "pr": 689,
     "stage": "review",
-    "test_run": 52387749808
+    "test_run": 52388336580
   },
   "release": null,
   "source": "direct",
