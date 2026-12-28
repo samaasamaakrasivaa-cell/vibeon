@@ -837,6 +837,29 @@ def job_summary(report, measurement=False):
         print("::warning::Could not append the VibeOn release storage job summary.", flush=True)
 
 
+def emit_release_receipt(report, candidate):
+    """Pass only verified public identifiers to the next step of this job."""
+    output = os.environ.get("GITHUB_OUTPUT")
+    if report.get("status") != "released" or not output:
+        return
+    sha, image = report.get("sha"), report.get("image")
+    run = os.environ.get("GITHUB_RUN_ID", "") + "." + os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    phases = report.get("completed_phases")
+    valid = (isinstance(sha, str) and SHA.fullmatch(sha) and sha == os.environ.get("GITHUB_SHA")
+             and isinstance(image, str) and DIGEST.fullmatch(image) and image == candidate
+             and isinstance(phases, list) and phases and phases[-1] == sha
+             and re.fullmatch(r"[1-9][0-9]*\.[1-9][0-9]*", run))
+    if not valid:
+        print("::error::Release completed. Image acceptance blocked by inconsistent provenance.", flush=True)
+        return
+    receipt = {"status": "released", "sha": sha, "image": image, "run": run}
+    try:
+        with Path(output).open("a", encoding="utf-8") as stream:
+            stream.write("receipt=" + json.dumps(receipt, separators=(",", ":")) + "\n")
+    except OSError:
+        print("::error::Release completed. Image acceptance unavailable (step output failed).", flush=True)
+
+
 class SafeParser(argparse.ArgumentParser):
     def error(self, _message):
         raise DeliveryError("invalid_arguments")
@@ -891,6 +914,8 @@ def main():
     if measurement and report.get("archive_bytes", 0) > 1_300_000_000:
         print("::warning::VibeOn expanded archive exceeds the 1.30 GB release budget. Review layer growth.", flush=True)
     job_summary(report, measurement)
+    if report.get("status") == "released":
+        emit_release_receipt(report, args.candidate_image)
     print(json.dumps(report, sort_keys=True, separators=(",", ":")))
     return 0 if report["status"] in {"released", "already_current", "disabled", "measured", "storage_maintained",
                                      "daily_backup_completed", "daily_backup_already_completed"} else 1
