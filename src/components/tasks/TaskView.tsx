@@ -17,6 +17,7 @@ import { TaskVideo } from "./TaskVideo";
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
+import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../class/HomeworkReward";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
 import { useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
@@ -122,7 +123,7 @@ function useChecker(o: TaskOptions, id: string) {
   };
   // в этом поле ученик ошибался (была красная попытка) — для «Разобрать ошибки», даже если потом исправил
   const wasWrong = (k: string) => (hist[k] ?? []).some((h) => !h.ok);
-  return { showSolutions: !!homework && checked === true && !instant && !o.noreveal, instant, checked: instant || checked, setChecked, tries, bump, reveal, hist, record, wasWrong, reset: () => { setChecked(false); setTries({}); setHist({}); } };
+  return { id, showSolutions: !!homework && checked === true && !instant && !o.noreveal, instant, checked: instant || checked, setChecked, tries, bump, reveal, hist, record, wasWrong, reset: () => { setChecked(false); setTries({}); setHist({}); } };
 }
 
 export function Solution({ text, skipped, number }: { text: string; skipped: boolean; number?: number }) {
@@ -134,13 +135,19 @@ export function Solution({ text, skipped, number }: { text: string; skipped: boo
 function CheckBar({ ck, errors, total, onReset, onCheck, checkMeta, resetMode, resetHint }: { ck: ReturnType<typeof useChecker>; errors: number; total: number; onReset: () => void; onCheck?: () => void; checkMeta?: AnswerWriteMeta; resetMode?: "all" | "external"; resetHint?: string }) {
   const { t, lang } = useT();
   const role = useTaskRole();
+  const reward = useHomeworkReward();
   if (ck.instant) return null; // в режиме «сразу» каждое поле проверяется само
   if (role === "teacher")
     return ck.checked ? <div className="tk-bar"><span className={`small font-semibold ${errors ? "text-bad" : "text-ok"}`}>{errors ? t("tk.right", { n: total - errors, total }) : `✓ ${t("tk.allRight")}`}</span></div> : null;
   return (
     <div className="tk-bar">
       {!ck.checked ? (
-        <button type="button" className="btn primary sm" onClick={() => { ck.setChecked(true, checkMeta); onCheck?.(); }}>{t("tk.check")}</button>
+        <button type="button" className="btn primary sm" onClick={(event) => {
+          const from = event.currentTarget.getBoundingClientRect();
+          ck.setChecked(true, checkMeta);
+          onCheck?.();
+          if (role === "student") reward?.celebrate({ key: ck.id, from, kind: rewardFromCheck(errors, total, ck.hist) });
+        }}>{t("tk.check")}</button>
       ) : (
         <>
           <span className={`small font-semibold ${errors ? "text-bad" : "text-ok"}`}>
@@ -1734,6 +1741,7 @@ export function TaskCard({ task, index, body, helpLabel, helpBelow, teacherPrevi
     </header> : undefined}>
       {!helpBelow && <HelpPhrases task={task} label={helpLabel} studentPreview={studentPreview} />}
       {body ?? <TaskBody task={task} teacherPreview={teacherPreview} />}
+      <HomeworkInstantReward task={task} />
       {helpBelow && <HelpPhrases task={task} label={helpLabel} studentPreview={studentPreview} below />}
       <TeacherKey task={task} studentPreview={studentPreview} />
     </TaskShell>

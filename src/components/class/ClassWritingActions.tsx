@@ -49,7 +49,7 @@ export function ClassWritingActions({ lessonId, taskId, batchId, values, beforeR
   if (!complete) return <p className="mt-3 small muted">Упражнение ещё не заполнено. Ученик может продолжать работу.</p>;
   const checked = marked || localMark;
   return <div className="mt-3 flex flex-wrap items-center gap-2">
-    {unsubmitted && <p className="m-0 small muted basis-full">Ученик ещё не нажал «Отправить на проверку». Ответ уже можно проверить, а отметку потом изменить.</p>}
+    {unsubmitted && <p className="m-0 small muted basis-full">Ученик ещё не нажал «Отправить учителю». Ответ уже можно проверить, а отметку потом изменить.</p>}
     {!checked && <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void save()}><Icon name="check" size="sm" />Всё верно</button>}
     <Link className="btn tinted sm" href={href} prefetch={false} onNavigate={(event) => {
       event.preventDefault();

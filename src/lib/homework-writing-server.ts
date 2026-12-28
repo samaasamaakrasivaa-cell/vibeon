@@ -370,7 +370,8 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (only && task.id !== only) return false;
           const payload = answerById.get(task.id)?.payload;
           if (requiresRevision(task.id) || exercises[task.id]?.revision || !writingComplete(writingValues(task, payload))) return false;
-          if (isHomeworkDraft(payload)) return teacherCanGradeWriting(task, payload);
+          // A batch decision must never submit an editable draft on the learner’s behalf.
+          if (isHomeworkDraft(payload)) return only === task.id && teacherCanGradeWriting(task, payload);
           return !!savedHomeworkDone(data, task);
         });
         if ((command.type !== "finish" && !ready.length) ||

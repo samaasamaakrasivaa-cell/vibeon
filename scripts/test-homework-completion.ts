@@ -1,3 +1,4 @@
+import { draftWriting } from "../src/lib/class/lesson-writing";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { describeHomework, homeworkUrl, orderedActions, describeAction } from "../src/lib/homework-progress";
@@ -185,4 +186,27 @@ test("07-05,06: minimum and optional work stay distinct on returns, skips and bl
   const finished={...step,phase:"completed" as const};
   assert.equal(firstMinimumAt({live,steps:[finished,extra]}),3);
   assert.equal(firstMinimumAt({live,steps:[finished,{...extra,priorityAt:4}]}),undefined);
+});
+
+test("Annotation of saved text is independent of completion, submission and grading", () => {
+  const image = task("image", "", { answer: true, images: [{ src: "a" }, { src: "b" }] });
+  for (const t of [image, task("open", "One\nTwo")]) {
+    const payload = { val: { 0: " ", 1: "Saved" }, hwDraft: true };
+    assert.equal(draftWriting(t, payload), true);
+    assert.equal(draftWriting(t, { val: payload.val }), true);
+    assert.equal(teacherCanGradeWriting(t, payload), false);
+    assert.equal(homeworkTaskDone(t, payload), false);
+    assert.equal(draftWriting(t, { val: { 0: " ", 2: "Unknown" }, hwDraft: true }), false);
+  }
+  for (const type of ["text", "mark", "audio", "video", "link", "wordset", "vocab"]) {
+    const t = task(type, "Prompt", { answer: true });
+    assert.equal(draftWriting(t, { val: { 0: "Letter" }, hwDraft: true }), true);
+    assert.equal(draftWriting(t, { val: { 0: "Letter" } }), false);
+  }
+  for (const type of ["record", "speak", "translate", "transform", "gap"]) {
+    assert.equal(draftWriting(task(type, "Prompt", { answer: true }), { val: { 0: "x" }, hwDraft: true }), false);
+  }
+  assert.equal(draftWriting(task("essay"), { text: "  ", hwDraft: true }), false);
+  assert.equal(draftWriting(task("essay"), { text: "Essay", hwDraft: true }), true);
+  assert.equal(draftWriting(task("essay"), { text: "Essay" }), false);
 });

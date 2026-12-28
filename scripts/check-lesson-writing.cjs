@@ -20,7 +20,10 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const card = (p, type) => p.locator("#task-" + tasks[type].id);
   const button = (parent, name) => parent.getByRole("button", { name, exact: true });
   const ai = "Проверить с ИИ";
+  // The fields are server rendered. Wait for both live subscriptions before the first edit.
+  const connected = page => page.locator(".cls-crumb small:not([role=status])").first().waitFor({ state: "attached", timeout: 15000 });
   await Promise.all([teacher.goto(url), student.goto(url)]);
+  await Promise.all([connected(teacher), connected(student)]);
   assert.equal(await button(card(teacher, "speak"), ai).count(), 0);
   assert(await button(card(teacher, "open"), ai).isDisabled());
   const text = "I has a cat.";
@@ -74,7 +77,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   assert.deepEqual(await db.homework.findUnique({ where: { lessonInstanceId: lessonId } }), homework);
   // A continued lesson can show the prior text but must not inherit its publication.
   const continued = await db.lessonInstance.create({ data: {
-    teacherId, templateId, studentId, startsAt: new Date(Date.now() - 3600000), noBill: true,
+    teacherId, templateId, studentId, startedAt: new Date(), startsAt: new Date(Date.now() - 3600000), noBill: true,
   } });
   const lessonUrl = "/class/" + continued.id + "?tab=lesson#task-" + base.taskId;
   const request = (page, data) => page.request.post("/api/class/" + continued.id + "/writing", {
@@ -120,7 +123,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   assert.equal((await request(student, { type: "read", answerScope: assigned })).status(), 404);
   const second = await db.student.create({ data: { teacherId, name: "Second", billRule: "manual", price: 0, status: "ACTIVE" } });
   assert.equal((await post(teacher, { type: "ai", studentId: second.id })).status(), 404);
-  const group = { teacherId, templateId, slotId: "test-writing", startsAt: new Date(), noBill: true };
+  const group = { teacherId, templateId, slotId: "test-writing", startedAt: new Date(), startsAt: new Date(), noBill: true };
   const firstLesson = await db.lessonInstance.create({ data: { ...group, studentId } });
   const secondLesson = await db.lessonInstance.create({ data: { ...group, studentId: second.id } });
   await db.answer.create({ data: { lessonInstanceId: secondLesson.id, studentId: second.id, taskId: base.taskId, payload: { val: base.values } } });

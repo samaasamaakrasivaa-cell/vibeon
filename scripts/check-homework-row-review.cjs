@@ -81,8 +81,8 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   for (const [i, text] of ["Hello.", "Goodbye.", "Yes."].entries()) {
     await student.getByLabel("Новая попытка · строка " + (i + 1)).fill(text);
   }
-  await student.getByRole("button", { name: "Отправить на проверку", exact: true }).click();
-  await student.getByText("Новая попытка отправлена на проверку.").first().waitFor();
+  await student.getByRole("button", { name: "Отправить учителю", exact: true }).click();
+  await student.getByText("Новая попытка отправлена учителю.").first().waitFor();
   await student.reload();
   await student.getByText("Попытка 1 · ответ и комментарии").first().click();
   await student.locator("details[open]").getByText("Bad.", { exact: true }).first().waitFor();

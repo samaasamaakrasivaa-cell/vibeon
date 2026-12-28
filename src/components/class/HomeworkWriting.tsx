@@ -13,6 +13,7 @@ import { HomeworkArrowReview } from "./HomeworkArrowReview";
 import { Ege38Published, Ege38Review } from "./Ege38Review";
 import { Speaking4Published } from "./Speaking4Published";
 import { HomeworkReminder } from "./HomeworkReminder";
+import { useHomeworkReward } from "./HomeworkReward";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { arrowRowDecision } from "@/lib/homework-arrow";
 import { exerciseDiscussion } from "@/lib/homework-discussion";
@@ -308,6 +309,7 @@ export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
   lessonId: string; taskId: string; prompts: { key: string; prompt: string }[]; batchId?: string;
 }) {
   const router = useRouter();
+  const reward = useHomeworkReward();
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [values, setValues] = useState<WritingValues>(() => Object.fromEntries(prompts.map(({ key }) => [key, ""])));
@@ -315,7 +317,7 @@ export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
   const [message, setMessage] = useState("");
   const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : "";
 
-  async function send(submit: boolean) {
+  async function send(submit: boolean, from?: DOMRect) {
     setBusy(true);
     setMessage("");
     try {
@@ -327,11 +329,12 @@ export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
         body: JSON.stringify({ type: "revision", taskId, values, submit, version: view.version, answerKey: view.answerKey, batchId }),
       });
       if (!response.ok) throw new Error();
-      setMessage(submit ? "Новая попытка отправлена на проверку." : "Черновик ответа сохранён.");
+      setMessage(submit ? "Новая попытка отправлена учителю." : "Черновик ответа сохранён.");
       if (submit) {
         setSent(true);
         setOpen(false);
         setValues(Object.fromEntries(prompts.map(({ key }) => [key, ""])));
+        if (from) reward?.celebrate({ key: `${taskId}:rewrite:${view.version}`, from, kind: "sent", once: false });
         router.refresh();
       }
     } catch {
@@ -349,7 +352,8 @@ export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
       </label>)}
       <div className={styles.actions}>
         <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void send(false)}>Сохранить черновик ответа</button>
-        <button className="btn primary" type="button" disabled={busy || !writingComplete(values)} onClick={() => void send(true)}>Отправить на проверку</button>
+        <button className="btn primary" type="button" disabled={busy || !writingComplete(values)} onClick={(event) => void send(true, event.currentTarget.getBoundingClientRect())}>Отправить учителю</button>
+        <p className={styles.muted}>Когда текст готов, нажми «Отправить учителю». Пока кнопка не нажата, учитель видит, что ты ещё пишешь.</p>
       </div>
       {!writingComplete(values) && <p className={styles.muted}>Для отправки заполните все строки упражнения.</p>}
     </>}
@@ -582,7 +586,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(undefined);
   }
 
-  const ready = work.tasks.filter((task) => !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values));
+  const ready = work.tasks.filter((task) => (!task.studentDraft || only === task.id) && !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values));
   const pending = work.tasks.length - ready.length;
   const actionable = ready.some((task) => task.state !== "accepted" || drafts[reviewKey(task)]);
   const discussion = { lessonId: work.id, role: teacher ? "teacher" as const : "student" as const, summaries: work.discussion.summaries };
@@ -648,7 +652,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {!complete && !task.state && !task.checkedWithSkips && <p className={styles.muted}>{teacher
           ? "Ученик ещё не завершил упражнение. Оно останется открытым."
           : <Link href={classHref}>Продолжить в домашнем задании</Link>}</p>}
-        {teacher && task.studentDraft && complete && !task.state && <p className={styles.muted}>Ученик ещё не нажал «Отправить на проверку». Заполненный ответ уже можно принять, вернуть или исправить. Отметку потом можно изменить.</p>}
+        {teacher && task.studentDraft && complete && !task.state && <p className={styles.muted}>Ученик ещё не нажал «Отправить учителю». Заполненный ответ уже можно принять, вернуть или исправить. Отметку потом можно изменить.</p>}
         <fieldset disabled={busy} className={styles.controls}>
         {editing && <>
           <div className={styles.assignment}>
@@ -925,8 +929,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 if (await send({ type: "revision", taskId: task.id, values: revision, submit: false })) { forgetRevision(task); setNotice("Черновик ответа сохранён."); }
               }}>Сохранить черновик ответа</button>
               <button type="button" className="btn primary" disabled={busy || !writingComplete(revision)} onClick={async () => {
-                if (await send({ type: "revision", taskId: task.id, values: revision, submit: true })) { forgetRevision(task); setNotice("Новая попытка отправлена на проверку."); }
-              }}>Отправить на проверку</button>
+                if (await send({ type: "revision", taskId: task.id, values: revision, submit: true })) { forgetRevision(task); setNotice("Новая попытка отправлена учителю."); }
+              }}>Отправить учителю</button>
             </div>
             {!writingComplete(revision) && <p className={styles.muted}>Для отправки заполните все строки упражнения.</p>}
           </div>}
@@ -947,7 +951,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const revise = confirm === "accept" ? 0 : selected.filter((task) => !draft(task).correct).length;
           return <p className={styles.muted}>Принять · {selected.length - revise}　На доработку · {revise}　Без изменений · {work.tasks.length - selected.length}</p>;
         })()}
-        <p id="homework-decision">{only ? `${confirm === "accept" ? "Принять" : "Вернуть на доработку"} только «${work.tasks.find((task) => task.id === only)?.title}»? Остальные упражнения сохранят свой статус.` : confirm === "accept" ? "Все заполненные письменные упражнения будут отмечены как верные. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
+        <p id="homework-decision">{only ? `${confirm === "accept" ? "Принять" : "Вернуть на доработку"} только «${work.tasks.find((task) => task.id === only)?.title}»? Остальные упражнения сохранят свой статус.` : confirm === "accept" ? "Сданные письменные упражнения будут отмечены как верные. Черновики останутся у ученика. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
         {missing.length > 0 && <p role="alert">Упражнения {missing.map((id) => work.tasks.findIndex((task) => task.id === id) + 1).join(", ")} без комментариев.</p>}
         <div className={styles.actions}>
           {missing.length > 0 && <button className="btn secondary" type="button" onClick={() => {

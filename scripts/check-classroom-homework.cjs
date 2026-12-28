@@ -497,7 +497,7 @@ async function run(test) {
       assert.equal(rec.status(), 200);
       await a.reload();
       await sleep(550);
-      await act(a, "hwSubmit", () => click(card(a, speech), "Отправить на проверку"));
+      await act(a, "hwSubmit", () => click(card(a, speech), "Отправить учителю"));
       await ask(speech, "");
       const l = await current(la);
       const topic = l.live.homeworkWritingV1.lessonDiscussionV1.find((t) => t.taskId === speech);
@@ -874,7 +874,7 @@ async function run(test) {
       assert.equal(draft.length, 1);
       assert.equal(draft[0].status, "DRAFT");
       assert(draft[0].payload.hwDraft);
-      await act(a, "hwSubmit", () => click(c, "Отправить на проверку"));
+      await act(a, "hwSubmit", () => click(c, "Отправить учителю"));
       await a.reload({ waitUntil: "domcontentloaded" });
       await a.getByText(/На проверке у преподавателя · 1/).first().waitFor();
       const submitted = (await current(la)).answers;

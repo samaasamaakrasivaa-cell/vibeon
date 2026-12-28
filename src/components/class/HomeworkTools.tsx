@@ -10,6 +10,7 @@ import { TaskBody, TaskCard, type TaskData } from "../tasks/TaskView";
 import { HomeworkDiscussionContext } from "./HomeworkThread";
 import { writingPrompts, type WritingAttempt } from "@/lib/homework-writing";
 import { History, PublishedWritingFeedback } from "./HomeworkWriting";
+import { useHomeworkReward } from "./HomeworkReward";
 import { Ege38Published } from "./Ege38Review";
 import { Speaking4Published } from "./Speaking4Published";
 
@@ -25,6 +26,7 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
   act: (type: "hwSubmit" | "hwBookmark", data: Record<string, unknown>) => Promise<boolean>;
 }) {
   const en = useT().lang === "en";
+  const reward = useHomeworkReward();
   const [marked, setMarked] = useState(bookmark);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -35,12 +37,13 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
   const dialogue = aiDialogue(task);
   const value = dialogue ? answer?.talk : speech ? speechSubmissionValue(answer) : task.type === "essay" ? answer?.text : answer?.val;
   const submit = !managed && submissionRequired(task.type, task.options) && !task.options.aiTalk && draft;
-  const run = async (type: "hwSubmit" | "hwBookmark") => {
+  const run = async (type: "hwSubmit" | "hwBookmark", from?: DOMRect) => {
     setBusy(true);
     try {
       const ok = await act(type, { taskId: task.id, generation: history.length, ...(type === "hwSubmit" ? { value } : { on: !marked }) });
       setFailed(!ok);
       if (ok && type === "hwBookmark") setMarked(!marked);
+      if (ok && type === "hwSubmit" && from) reward?.celebrate({ key: `${task.id}:sent:${history.length}`, from, kind: "sent", once: false });
     } finally { setBusy(false); }
   };
   if (complete === null && !history.length) return null;
@@ -55,9 +58,12 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
       </>}
       {!teacher && submit && <>
         <span className="pill grey">{en ? "Draft" : "Черновик"}</span>
-        <button className="btn primary sm" type="button" data-hw-submit disabled={busy || !complete || !value} onClick={() => void run("hwSubmit")}>
-          {en ? "Submit for review" : "Отправить на проверку"}
+        <button className="btn primary sm" type="button" data-hw-submit disabled={busy || !complete || !value} onClick={(event) => void run("hwSubmit", event.currentTarget.getBoundingClientRect())}>
+          {en ? "Send to teacher" : "Отправить учителю"}
         </button>
+        <p className="small muted basis-full m-0">{en
+          ? "When the text is ready, press “Send to teacher”. Until then the teacher sees that you are still writing."
+          : "Когда текст готов, нажми «Отправить учителю». Пока кнопка не нажата, учитель видит, что ты ещё пишешь."}</p>
       </>}
       {!teacher && !managed && !draft && complete && status &&
         <span className={`pill ${status === "NEEDS_REVIEW" ? "orange" : "green"}`}>

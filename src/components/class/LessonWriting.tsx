@@ -8,19 +8,19 @@ import { FieldEditor, PublishedWritingFeedback } from "./HomeworkWriting";
 
 type Props = {
   lessonId: string; studentId: string; taskId: string; answerScope?: AnswerScope;
-  values: WritingValues; teacher: boolean;
+  values: WritingValues; teacher: boolean; homework?: boolean;
 };
 type Fields = Record<string, WritingField>;
 type Result = { version: string; fields?: Fields; suggestions?: Record<string, WritingSpan[]>; partial?: boolean };
 
 export function LessonWriting(props: Props) {
-  const identity = JSON.stringify([props.lessonId, props.studentId, props.taskId, props.answerScope, props.values]);
+  const identity = JSON.stringify([props.homework, props.lessonId, props.studentId, props.taskId, props.answerScope, props.values]);
   const [opened, setOpened] = useState("");
   return <Panel key={identity} {...props} changed={!!opened && opened !== identity}
     onOpen={() => setOpened(identity)} />;
 }
 
-function Panel({ lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
+function Panel({ homework, lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
   changed: boolean; onOpen: () => void;
 }) {
   const [fields, setFields] = useState<Fields>();
@@ -37,7 +37,7 @@ function Panel({ lessonId, studentId, taskId, answerScope, values, teacher, chan
     try {
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/writing`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000),
-        body: JSON.stringify({ type, taskId, studentId, answerScope, values, ...(type === "publish" ? { fields, version } : {}) }),
+        body: JSON.stringify({ homework, type, taskId, studentId, answerScope, values, ...(type === "publish" ? { fields, version } : {}) }),
       });
       if (response.status === 409) {
         setFields(undefined);
@@ -74,6 +74,7 @@ function Panel({ lessonId, studentId, taskId, answerScope, values, teacher, chan
   }
 
   return <div className="mt-3 flex flex-col gap-2">
+    {homework && teacher && <p className="m-0 small muted">Ответ ещё в работе. Пометки относятся к этому тексту. Ученик может продолжать писать.</p>}
     <div className="flex flex-wrap gap-2 items-center">
       {teacher && <button className="btn tinted sm" type="button" disabled={empty || !!busy} onClick={() => void run("ai")}>
         <Icon name="spark" size="sm" />{busy === "ai" ? "Проверяем…" : "Проверить с ИИ"}</button>}
