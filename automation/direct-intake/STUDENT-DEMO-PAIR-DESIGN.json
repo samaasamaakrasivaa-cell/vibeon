@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "76f045e9b6145e173b7f9c5240441b6b98f59c61",
     "branch": "codex/student/demo-pair-design",
-    "next": "Изолированный прототип и план приёмки без подключения production",
-    "stage": "implementation"
+    "head_sha": "b07c1b6af785783c912d158f355c24d401cae590",
+    "next": "Сверить CI и получить независимую оценку Platform, Finance и Tech Lead до согласования контура",
+    "pr": 683,
+    "stage": "review",
+    "test_run": 52260057895
   },
   "release": null,
   "source": "direct",
