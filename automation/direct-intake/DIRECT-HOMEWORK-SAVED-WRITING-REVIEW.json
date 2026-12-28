@@ -1,10 +1,15 @@
 {
   "claim_id": "7ec5ded7b64946219f704308a45fab22",
   "handoff": null,
-  "issue": null,
+  "issue": 684,
   "key": "DIRECT-HOMEWORK-SAVED-WRITING-REVIEW",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "0f5d3e099ff9a052423368451ea4b76b74e04204",
+    "branch": "codex/homework/saved-writing-review",
+    "next": "Проверить доступ к проверке в двух кабинетах",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
