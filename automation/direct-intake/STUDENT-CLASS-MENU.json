@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "7031a2f3ed51b5083f9938e2dfbd53bbcf4e5cd7",
     "branch": "codex/student/class-menu-grid",
-    "next": "Implement approved classroom header and gap menu, verify on isolated data.",
-    "stage": "implementation"
+    "head_sha": "f847fea40491629e3e4720e6b03e742602c0d7de",
+    "next": "Independent review by coordinator for the exact tested head. Verify CI before merge.",
+    "pr": 689,
+    "stage": "review",
+    "test_run": 52387749808
   },
   "release": null,
   "source": "direct",
