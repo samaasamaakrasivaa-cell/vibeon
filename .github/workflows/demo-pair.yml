@@ -1,0 +1,31 @@
+name: Isolated image lab
+on:
+  pull_request:
+    paths:
+      - scripts/agent-lab/**
+      - .github/workflows/demo-pair.yml
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reject unsafe configurations
+        run: |
+          python3 -B scripts/agent-lab/test_guard.py
+          python3 -B scripts/agent-lab/test_image_lab.py
+      - name: Build isolated PR candidate only
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "io.vibeon.recipe-revision=$GITHUB_SHA" \
+            --build-arg "BUILD_STAMP=$GITHUB_SHA" --build-arg "APP_VERSION=$GITHUB_SHA" \
+            -t "vibeon-release:$GITHUB_SHA" .
+      - name: Demo and independent Finance fixture
+        run: |
+          python3 -B scripts/agent-lab/image_lab.py demo
+          python3 -B scripts/agent-lab/image_lab.py finance

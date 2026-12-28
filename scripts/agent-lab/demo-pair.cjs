@@ -37,7 +37,7 @@ async function reserve(tx, run) {
     owner uuid NOT NULL, deadline timestamp(3) NOT NULL DEFAULT
       (clock_timestamp() AT TIME ZONE 'UTC' + interval '5 minutes'))`;
   await tx.$executeRaw`INSERT INTO demo_lab.lease(owner) VALUES (${run}::uuid)`;
-  await tx.$executeRaw`CREATE FUNCTION demo_lab.cap() RETURNS trigger LANGUAGE plpgsql AS $$
+  await tx.$executeRaw`CREATE FUNCTION demo_lab.cap() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
     DECLARE until_at timestamp;
     BEGIN
       SELECT deadline INTO STRICT until_at FROM demo_lab.lease;
@@ -73,7 +73,26 @@ async function reserve(tx, run) {
   await tx.$executeRaw`ALTER TABLE "Student" ADD CONSTRAINT demo_free CHECK
     ("teacherId" = 'synthetic-teacher' AND price IS NOT NULL AND price = 0 AND
      "billRule" IS NOT DISTINCT FROM 'manual' AND "payerChatId" IS NULL AND "payerContact" IS NULL
-     AND "packPrices" = '[]'::jsonb)`;
+     AND "payType" = 'POSTPAID' AND "payerName" IS NULL AND "payerTgToken" IS NULL
+     AND "remindEveryDays" IS NULL AND "packPrices" = '[]'::jsonb)`;
+  // The only pre-existing card belongs to the control learner. An expression
+  // index also serializes concurrent attempts to insert a second demo.
+  await tx.$executeRaw`CREATE UNIQUE INDEX single_demo ON "Student" ((true))
+    WHERE "userId" IS DISTINCT FROM 'synthetic-learner'`;
+  await tx.$executeRaw`CREATE FUNCTION demo_lab.pair() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW."status" <> 'ACTIVE' OR NEW."userId" = 'synthetic-learner'
+        OR NEW.email IS NOT NULL OR NEW.telegram IS NOT NULL OR NOT EXISTS (
+          SELECT FROM public."User" u JOIN public."User" t ON t.id = u."linkedUserId"
+          WHERE u.id = NEW."userId" AND t.id = 'synthetic-teacher' AND t."linkedUserId" = u.id
+            AND t.role = 'TEACHER' AND u.role = 'STUDENT' AND NOT u."isAdmin"
+            AND u.email ~ '^demo-[a-z0-9]+@cabinet[.]vibeon[.]invalid$'
+            AND u."passwordHash" IS NULL AND u."telegramChatId" IS NULL
+        ) THEN RAISE EXCEPTION 'demo_card_denied'; END IF;
+      RETURN NEW;
+    END $$`;
+  await tx.$executeRaw`CREATE TRIGGER demo_pair BEFORE INSERT ON "Student"
+    FOR EACH ROW EXECUTE FUNCTION demo_lab.pair()`;
 }
 
 async function owns(tx, run) {
@@ -152,6 +171,12 @@ module.exports = async ({ teacher, student, lessonId }) => {
       select: { id: true } })).id;
     const pair = await linked(db, id);
     await assert.rejects(linked(db, before.studentId), { code: "P2025" });
+    for (const extra of [{}, { payType: "PACK" }, { payerName: "fixture" },
+      { payerTgToken: "fixture" }, { remindEveryDays: 1 }]) {
+      await assert.rejects(db.student.create({ data: { teacherId, name: "Unlinked", status: "ACTIVE",
+        price: 0, billRule: "manual", ...extra } }), /demo_card_denied/);
+    }
+    assert.equal(await db.student.count(), 2);
     const title = "Demo workspace · Northern lights";
     const material = await db.$transaction(async tx => {
       await owns(tx, run);
@@ -197,3 +222,5 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await db.$disconnect();
   }
 };
+
+module.exports.noEgress = true;
