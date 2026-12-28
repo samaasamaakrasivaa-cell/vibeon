@@ -15,6 +15,8 @@ export const useRecordingLesson = () => useContext(Ctx)?.recordingLessonId;
 
 export const useTaskRole = () => useContext(Ctx)?.role ?? "guest";
 
+export const useTaskAnswer = (taskId: string) => useContext(Ctx)?.answers[taskId];
+
 type SetState<T> = (v: T | ((prev: T) => T), meta?: AnswerWriteMeta) => void;
 
 /** Как useState, но в классе значение берётся из общего хранилища и уходит на сервер. */

@@ -1,0 +1,51 @@
+.fly {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hero {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  filter: drop-shadow(0 10px 16px rgb(47 107 255 / 28%));
+}
+
+.hero svg {
+  display: block;
+  width: 96px;
+  height: 96px;
+}
+
+.spark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+}
+
+.plus {
+  position: absolute;
+  font-weight: 700;
+  font-size: 20px;
+  color: #0a84ff;
+  opacity: 0;
+}
+
+.pulse {
+  animation: homeworkRewardPulse 0.45s ease;
+}
+
+@keyframes homeworkRewardPulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse { animation: none; }
+}

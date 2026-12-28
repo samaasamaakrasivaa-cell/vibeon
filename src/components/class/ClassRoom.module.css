@@ -1038,6 +1038,14 @@
   margin-block-end: 16px;
 }
 
+.homeworkPhonePin {
+  display: none;
+}
+
+.homeworkHistory [data-homework-reward-side] .homeworkProgressLine {
+  grid-column: 1 / -1;
+}
+
 .homeworkPlaque {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1145,6 +1153,25 @@
   .homeworkHistory {
     order: 2;
     margin: 0;
+  }
+
+  .homeworkPhonePin {
+    display: block;
+    position: fixed;
+    top: var(--classroom-header-height, 72px);
+    inset-inline: 10px;
+    z-index: 46;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--sep);
+    background: var(--surface);
+  }
+
+  .studentHomeworkSummary {
+    padding-block-start: 44px;
+  }
+
+  :global(.as-student) .homeworkGrid .stickyNotes {
+    top: calc(var(--classroom-header-height, 72px) + 48px);
   }
 }
 

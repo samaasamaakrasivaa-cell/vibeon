@@ -9,28 +9,18 @@ import {
   homeworkHistoryTone,
   type HomeworkHistoryEntry,
 } from "./HomeworkTimeline";
+import { heldHomeworkProgress, useHomeworkHeld } from "./HomeworkReward";
+import { HomeworkProgressLine } from "./HomeworkProgressLine";
 import styles from "./ClassRoom.module.css";
 
-export function HomeworkProgressLine({ done, total, remaining, label }: {
-  done: number; total: number; remaining: number; label: string;
-}) {
-  const { t } = useT();
-  const complete = total > 0 && remaining <= 0;
-  const width = complete ? 100 : total > 0 ? Math.max(0, Math.min(100, done / total * 100)) : 0;
-  return <div className={styles.homeworkProgressLine}>
-    <span className="hwbar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={complete ? total : done}>
-      <i style={{ width: `${width}%` }} />
-    </span>
-    <span>{t("cls.hwLeft", { n: remaining })}</span>
-  </div>;
-}
+export { HomeworkProgressLine };
 
 export function HomeworkPlaque({ date, title, status, tone, done, total, remaining, action }: {
   date: string; title: string; status: string; tone: string; done: number; total: number; remaining: number;
   action?: ReactNode;
 }) {
   const { t } = useT();
-  return <div className={styles.homeworkPlaque}>
+  return <div className={styles.homeworkPlaque} data-homework-reward-plaque="">
     <span className={styles.homeworkPlaqueDate}>{date}</span>
     <span className={`pill ${tone}`}>{status}</span>
     <strong className={styles.homeworkPlaqueTitle}>{title}</strong>
@@ -49,7 +39,9 @@ export function StudentHomeworkSummary({ entry, history, currentLesson, currentS
   navigate: (href: string) => void;
 }) {
   const { t, lang } = useT();
+  const held = useHomeworkHeld();
   const [open, setOpen] = useState(false);
+  const shown = entry ? { ...entry, ...heldHomeworkProgress(entry.done, entry.remaining, entry.total, held) } : undefined;
   const others = history.filter((item) => item.sid === currentStudent && item.id !== currentLesson);
   const outstanding = others.filter(item => item.remaining > 0 || item.needsRevision || (item.optional && item.optional.done < item.optional.total));
   const otherLinks = others.filter(item => !outstanding.includes(item));
@@ -63,16 +55,19 @@ export function StudentHomeworkSummary({ entry, history, currentLesson, currentS
       {item.total > 0 && <HomeworkProgressLine done={item.done} total={item.total} remaining={item.remaining} label={item.title} />}
     </Link>;
   };
-  if (!entry && !others.length) return null;
+  if (!shown && !others.length) return null;
   return <div className={styles.studentHomeworkSummary}>
-    {entry && <HomeworkPlaque
-      date={entry.longDate ?? entry.date}
-      title={entry.title}
-      status={homeworkHistoryStatusText(entry, t, lang)}
-      tone={homeworkHistoryTone(entry)}
-      done={entry.done}
-      total={entry.total}
-      remaining={entry.remaining}
+    {shown && shown.total > 0 && <div className={styles.homeworkPhonePin} data-homework-reward-phone="">
+      <HomeworkProgressLine done={shown.done} total={shown.total} remaining={shown.remaining} label={t("cls.hwTimelineTitle")} />
+    </div>}
+    {shown && <HomeworkPlaque
+      date={shown.longDate ?? shown.date}
+      title={shown.title}
+      status={homeworkHistoryStatusText(shown, t, lang)}
+      tone={homeworkHistoryTone(shown)}
+      done={shown.done}
+      total={shown.total}
+      remaining={shown.remaining}
     />}
     {!!outstanding.length && <nav className={styles.homeworkOtherList} aria-label={lang === "ru" ? "Незавершённые домашние задания" : "Unfinished homework"}>
       <strong>{lang === "ru" ? "Незавершённые домашние задания" : "Unfinished homework"}</strong>
