@@ -183,6 +183,8 @@ class Lab:
         if line.startswith("FAIL ") and line[5:] in ("isolation", "migrate", "seed", "server", "browser",
                 "login", "files", "scenario", "expiry", "revoke", "preserve", "cleanup"):
             report(self.slot+" failed at "+line[5:])
+        elif re.fullmatch(r"FAIL scenario:[0-9]{1,4}", line):
+            report(self.slot+" failed at "+line[5:])
         require(line == event)
         report(self.slot+" "+event)
 
