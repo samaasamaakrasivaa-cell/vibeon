@@ -28,6 +28,7 @@ import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, homeworkHistoryStatusText, homeworkHistoryTone, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { HomeworkPlaque, StudentHomeworkSummary } from "./StudentHomeworkSummary";
+import { HomeworkRewardProvider } from "./HomeworkReward";
 import { homeworkMaterialTitle } from "@/lib/class/homework-material-title";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
@@ -2025,6 +2026,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
       batch: batch?.id, issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined,
       help: !!links?.help.includes(task.id) || !!d.discussionByLesson?.[homeworkLessonId]?.bookmarks?.includes(task.id), generation: generationFor(task.id, homeworkSid) };
   });
+  const liveHomeworkHistory = (() => {
+    const source = d.homeworkHistory ?? [];
+    if (teacher || tab !== "homework" || !steps.length) return source;
+    const progress = priorityProgress(steps).essential;
+    return source.map((entry) => {
+      if (entry.id !== homeworkLessonId || entry.sid !== homeworkSid) return entry;
+      const remaining = progress.remaining;
+      const state = remaining <= 0 ? (entry.state === "review" ? "review" : "checked") : progress.done > 0 ? "partial" : entry.state;
+      return { ...entry, done: progress.done, total: progress.total || entry.total, remaining, state };
+    });
+  })();
   useEffect(() => {
     if (tab === "homework" && !teacher && !d.preview && hwTasks.length) void send("hwOpened");
   }, [tab, teacher, d.preview, d.id, hwTasks.length, send]);
@@ -2408,6 +2420,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   return (
     <AnswerProvider answers={answers} onSet={setAnswer} role={d.role} recordingLessonId={d.role === "student" && !d.preview ? d.id : undefined}>
      <MarkCtx.Provider value={marks}>
+      <HomeworkRewardProvider enabled={!teacher && tab === "homework"}>
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         {!d.preview && tab === "homework" && comparison?.lesson === homeworkLessonId && assignedHwIds.has(comparison.taskId) &&
           <HomeworkComparison lessonId={comparison.lesson} taskId={comparison.taskId} generation={comparison.generation ?? generationFor(comparison.taskId, homeworkSid)} en={en}
@@ -2737,7 +2750,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 learnerName={gTeacher ? homeworkMember?.name : undefined}
                 historyHref={historyHref} unfinished={unfinishedHomework} batches={batches} completed={completedHomework} returned={returnedHomework}
                 timeZone={d.chatTimeZone} lessonId={teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) ? homeworkLessonId : undefined}
-                history={d.homeworkHistory ?? []} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
+                history={liveHomeworkHistory} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
                 historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigateHomework={(href) => { void navigateHomework(href); }}
                 lessonTitle={d.title ?? ""} teacherChecked={hwTasks.some((task) => statusesAll[task.id] === "REVIEWED" || returnedHomework.has(task.id) || autoCheckedHomework.has(task.id))}
                 finishReview={teacher && !d.preview && (!gTeacher || !!homeworkMember)
@@ -2844,9 +2857,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <b>{en?"Independent work":"Самостоятельная работа"}</b>
               {sections.map((name,i)=><button key={i} className="btn tinted sm w-full" onClick={()=>document.getElementById("self-section-"+i)?.scrollIntoView()}>{name||t("cls.lesson")}</button>)}
             </section> : tab === "homework" ? <HomeworkTimeline
-              history={d.homeworkHistory ?? []} members={d.homeworkHistoryMembers} learner={historyLearner}
+              history={liveHomeworkHistory} members={d.homeworkHistoryMembers} learner={historyLearner}
               selectLearner={selectHomeworkLearner} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
-              historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigate={(href) => { void navigateHomework(href); }} />
+              historyFrom={teacher ? historyFrom : undefined} preview={d.preview} studentProgress={!teacher} navigate={(href) => { void navigateHomework(href); }} />
             : (cur || (teacher && templateId)) && (
               <section className={`${styles.sideCard} ${styles.sections}`} aria-label={t("bld.sections")}>
                 <div className={styles.sectionHeading}>
@@ -2961,6 +2974,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </Dialog>
         )}
       </div>
+      </HomeworkRewardProvider>
      </MarkCtx.Provider>
     </AnswerProvider>
   );

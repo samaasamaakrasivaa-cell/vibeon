@@ -5,6 +5,8 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { HwState } from "@/lib/homework";
 import { Icon } from "../Icon";
+import { heldHomeworkProgress, useHomeworkHeld } from "./HomeworkReward";
+import { HomeworkProgressLine } from "./HomeworkProgressLine";
 import styles from "./ClassRoom.module.css";
 
 export type HomeworkHistoryEntry = {
@@ -53,7 +55,7 @@ export function homeworkHistoryLink(lessonId: string, historyFrom?: string, lear
   return `/class/${lessonId}?${search}`;
 }
 
-export function HomeworkTimeline({ history, members, learner, selectLearner, currentLesson, currentStudent, historyFrom, navigate, preview }: {
+export function HomeworkTimeline({ history, members, learner, selectLearner, currentLesson, currentStudent, historyFrom, navigate, preview, studentProgress }: {
   history: HomeworkHistoryEntry[];
   members?: { sid: string; name: string }[];
   learner?: string;
@@ -62,9 +64,11 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
   currentStudent: string;
   historyFrom?: string;
   preview?: boolean;
+  studentProgress?: boolean;
   navigate: (href: string) => void;
 }) {
   const { t, lang } = useT();
+  const held = useHomeworkHeld();
   const group = !!members && !learner;
   const entries = useMemo(() => {
     const rows = new Map<string, HomeworkHistoryEntry[]>();
@@ -129,22 +133,27 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
           const label = !group && entry.needsRevision ? "cls.hwHistoryRevision" : counted.length ? stateLabel[state] : "cls.hwTimelineAssigned";
           const selected = lessons.some((lesson) => lesson.id === currentLesson);
           const href = homeworkHistoryLink(entry.id, historyFrom, learner, preview);
+          const shown = studentProgress && selected && !group
+            ? { ...entry, ...heldHomeworkProgress(entry.done, entry.remaining, entry.total, held) }
+            : entry;
           return (
             <Link key={lessons[0].id} href={href} prefetch={false} aria-current={selected ? "page" : undefined}
+              data-homework-reward-side={studentProgress && selected && !group ? "" : undefined}
               onNavigate={(event) => { event.preventDefault(); navigate(href); }}>
-              <span className={styles.homeworkHistoryDate}>{entry.date}</span>
-              <span className={`pill ${styles.homeworkHistoryStatus} ${!group && entry.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
-                {counted.length>0 && state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
-                {entry.blocked && !entry.remaining ? lang==="ru"?"Проверить задание":"Check exercise" : !counted.length && entry.optional?.total ? lang==="ru"?"По желанию":"Optional" : !counted.length && entry.practice ? t("stl.hwPractice") : t(label)}
+              <span className={styles.homeworkHistoryDate}>{shown.date}</span>
+              <span className={`pill ${styles.homeworkHistoryStatus} ${!group && shown.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
+                {counted.length>0 && state === "checked" && !shown.needsRevision && <Icon name="check" size="sm" />}
+                {shown.blocked && !shown.remaining ? lang==="ru"?"Проверить задание":"Check exercise" : !counted.length && shown.optional?.total ? lang==="ru"?"По желанию":"Optional" : !counted.length && shown.practice ? t("stl.hwPractice") : t(label)}
               </span>
-              <b className={styles.homeworkHistoryTitle}>{entry.title}</b>
-              {!!entry.course && entry.course !== entry.title && <span className={`muted ${styles.homeworkHistoryCourse}`}>{entry.course}</span>}
-              {!group && !!entry.optional?.total && <span className="small muted">{lang==="ru"?"По желанию":"Optional"} · {entry.optional.done}/{entry.optional.total}</span>}
+              <b className={styles.homeworkHistoryTitle}>{shown.title}</b>
+              {!!shown.course && shown.course !== shown.title && <span className={`muted ${styles.homeworkHistoryCourse}`}>{shown.course}</span>}
+              {!group && !!shown.optional?.total && <span className="small muted">{lang==="ru"?"По желанию":"Optional"} · {shown.optional.done}/{shown.optional.total}</span>}
+              {studentProgress && selected && !group && shown.total > 0 && <HomeworkProgressLine done={shown.done} total={shown.total} remaining={shown.remaining} label={t("cls.hwTimelineTitle")} />}
               {counted.length > 0 && <span className={`small muted ${styles.homeworkHistoryProgress}`}>
                 {group ? t("cls.hwTimelineGroupProgress", { n: done, total: counted.length, left: counted.length - done })
-                  : entry.remaining > 0
-                    ? t("cls.hwTimelineRemaining", { n: entry.remaining, total: entry.total })
-                    : t("cls.hwTimelineExerciseProgress", { n: entry.done, total: entry.total })}
+                  : shown.remaining > 0
+                    ? t("cls.hwTimelineRemaining", { n: shown.remaining, total: shown.total })
+                    : t("cls.hwTimelineExerciseProgress", { n: shown.done, total: shown.total })}
               </span>}
             </Link>
           );
