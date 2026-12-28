@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""CD-01 app-only release executor. Run on the server; never export its backups.
+"""CD-01 release executor. Run on the server; never export its backups.
 
 Supports only the reviewed, single-app VibeOn Compose topology and releases with
-identical migration histories. All subprocess output is private unless a fixed
+identical migration histories, plus the isolated #665 transition. All subprocess output is private unless a fixed
 allowlisted summary explicitly includes it. This script never restores live DBs.
 """
 import argparse
@@ -38,6 +38,55 @@ MIGRATION_SQL = '''SELECT COALESCE(json_agg(json_build_object('name', migration_
 
 class ReleaseError(Exception):
     """The code is a constant chosen here, never raw subprocess or data text."""
+
+
+MATERIALS_BASE = "c974dfedf67cc73c49b6e36a756f06c2a8b968f27ef4a3d25ada908134e0e835"
+MATERIALS_NAME = "20261227190000_material_access"
+MATERIALS_DIGEST = "d29e544417649e6d978a82f5676ef1b18d1ae422efda5bfe71ef837389b57a19"
+HISTORY_COLUMNS = ",".join(
+    '(SELECT count(*) FROM public."' + table + '")' for table in
+    ("Student", "LessonInstance", "LessonTemplate", "Task", "Homework", "Answer", "LessonProgress", "Upload")
+)
+
+
+HISTORY_SQL = 'SELECT ' + HISTORY_COLUMNS
+
+
+def materials_transaction(raw, previous):
+    if hashlib.sha256(raw).hexdigest() != MATERIALS_DIGEST:
+        raise ReleaseError("migration_set_mismatch")
+    # Keep the reviewed BEGIN/COMMIT. Record the exact Prisma checksum in the
+    # SAME transaction so a failed DDL/backfill cannot strand a failed entry
+    # that would prevent the fallback entrypoint from starting.
+    ddl = raw.decode().strip().removeprefix("BEGIN;").removesuffix("COMMIT;")
+    expected = json.dumps(previous, sort_keys=True)
+    if hashlib.sha256(json.dumps(previous, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != MATERIALS_BASE:
+        raise ReleaseError("migration_set_mismatch")
+    return f"""BEGIN;
+SET LOCAL search_path = public, pg_catalog;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '180s';
+LOCK TABLE public._prisma_migrations IN ACCESS EXCLUSIVE MODE;
+DO $$ BEGIN
+IF EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+   AND backend_type='client backend' AND pid<>pg_backend_pid())
+   OR (SELECT jsonb_object_agg(migration_name,checksum) FROM public._prisma_migrations) IS DISTINCT FROM '{expected}'::jsonb
+   OR (SELECT count(*) FROM public._prisma_migrations) <> {len(previous)}
+   OR EXISTS (SELECT 1 FROM public._prisma_migrations WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL)
+   OR NOT pg_try_advisory_xact_lock(72707369)
+   OR EXISTS (SELECT 1 FROM public._prisma_migrations WHERE migration_name='{MATERIALS_NAME}')
+THEN RAISE EXCEPTION 'materials precondition'; END IF;
+END $$;
+CREATE TEMP TABLE before_history ON COMMIT DROP AS SELECT ARRAY[{HISTORY_COLUMNS}] AS counts;
+{ddl}
+DO $$ BEGIN
+IF EXISTS (SELECT 1 FROM "MaterialAttempt") OR
+ (SELECT counts FROM before_history) IS DISTINCT FROM ARRAY[{HISTORY_COLUMNS}]
+THEN RAISE EXCEPTION 'materials history'; END IF;
+END $$;
+INSERT INTO public._prisma_migrations(id,checksum,migration_name,started_at,finished_at,applied_steps_count)
+VALUES(gen_random_uuid()::text,'{MATERIALS_DIGEST}','{MATERIALS_NAME}',transaction_timestamp(),clock_timestamp(),1);
+COMMIT;"""
 
 
 def command(args, *, reason, stdin=None, stdout=None, timeout=120, env=None):
@@ -164,6 +213,7 @@ class Release:
         self.allowed_proxy_image = allowed_proxy_image
         self.proxy_qualification = None
         self.retention_enabled = retention_enabled
+        self.materials = self.rehearsed = self.migration_started = False
         self.daily_policy = daily_policy
         self.daily_receipt = None
         self.override = self.root / "release-image.json"
@@ -255,17 +305,71 @@ class Release:
                 raise ReleaseError("release_image_revision_mismatch")
         self.migrations = self.live_migrations(self.db_id)
         schema_digests = set()
+        images = {}
         for image in {self.image, self.rollback_image, self.current_image}:
             metadata = json_command(self.helper(image, "node") + ["-e", MIGRATION_JS], reason="image_migration_metadata_unavailable")
             if not isinstance(metadata, dict) or not HEX.fullmatch(str(metadata.get("schema_sha256", ""))):
                 raise ReleaseError("image_schema_metadata_invalid")
             schema_digests.add(metadata["schema_sha256"])
-            if migration_map(metadata.get("migrations")) != self.migrations:
+            images[image] = (metadata["schema_sha256"], migration_map(metadata.get("migrations")))
+            if not self.materials and images[image][1] != self.migrations:
                 raise ReleaseError("migration_set_mismatch")
+        if self.materials:
+            return self.check_materials_images(images)
         if len(schema_digests) != 1:
             raise ReleaseError("schema_change_requires_separate_release")
         self.schema_sha256 = next(iter(schema_digests))
         self.verify(self.app_id, self.current_image, None)
+
+    def check_materials_images(self, metadata):
+        # One reviewed edge. Ordinary releases still require exact equality.
+        if (self.rollback_sha != "69480c04e79ae162ec3d453337ab724212399cf1"
+                or self.rollback_image != self.current_image or self.image == self.current_image
+                or self.migration_fingerprint() != MATERIALS_BASE):
+            raise ReleaseError("migration_set_mismatch")
+        self.target_migrations = {**self.migrations, MATERIALS_NAME: MATERIALS_DIGEST}
+        self.schema_sha256 = "abab677540676b1cc8634494720c7507500101677ef4b1e734cbb7dd66fa8a4e"
+        if metadata != {
+            self.current_image: (self.schema_sha256, self.migrations),
+            self.image: ("447b056b706ad76270d2ee1817dac9158ce727409af933018c1a74f2e6672c7a", self.target_migrations),
+        }:
+            raise ReleaseError("migration_set_mismatch")
+        raw = command(self.helper(self.image, "cat") + ["/app/prisma/migrations/" + MATERIALS_NAME + "/migration.sql"],
+                      reason="migration_set_mismatch")
+        self.materials_sql = materials_transaction(raw, self.migrations)
+        self.verify(self.app_id, self.current_image, self.rollback_sha)
+
+    def history_counts(self, container):
+        # Only aggregate counts leave PostgreSQL. No learner text or keys.
+        raw = command(["docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", container,
+                       "psql", "-X", "-U", "vibeon", "-d", "vibeon", "-Atqc", HISTORY_SQL],
+                      reason="materials_history_mismatch").strip()
+        if not re.fullmatch(rb"[0-9]+(?:\|[0-9]+){7}", raw):
+            raise ReleaseError("materials_history_mismatch")
+        return raw
+
+    def migrate_materials(self, container):
+        if self.live_migrations(container) != self.migrations or self.history_counts(container) != self.before_counts:
+            raise ReleaseError("materials_history_mismatch")
+        # Same immutable SQL on the restored database and live volume. No migration
+        # runner with a free-form URL, path or SQL argument is exposed to CI.
+        command(["docker", "exec", container, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "vibeon",
+                 "-d", "vibeon", "-q", "-c", self.materials_sql], reason="materials_transaction_failed", timeout=240)
+        if self.live_migrations(container) != self.target_migrations or self.history_counts(container) != self.before_counts:
+            raise ReleaseError("materials_history_mismatch")
+
+    def commit_materials(self):
+        if not self.stopped or not self.rehearsed:
+            raise ReleaseError("materials_backup_required")
+        receipt = json.loads((self.backup_dir / "verified.json").read_text())
+        if (receipt["sha"] != self.sha or receipt["image"] != self.image
+                or receipt["database_dump_sha256"] != file_sha256(self.backup_dir / "database.dump")
+                or receipt["uploads_archive_sha256"] != file_sha256(self.backup_dir / "uploads.tar.gz")
+                or receipt["uploads_sha256"] != self.files_manifest("vibeon_uploads")["sha256"]):
+            raise ReleaseError("materials_backup_required")
+        self.state("switching")
+        self.migration_started = True
+        self.migrate_materials(self.db_id)
 
     def qualify_proxy(self):
         report = json_command(["bash", str(Path(__file__).with_name("release-preflight.sh"))],
@@ -330,6 +434,8 @@ class Release:
             raise ReleaseError("database_clients_still_connected")
         if self.daily_receipt is not None:
             self.daily_receipt["captured_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        if self.materials:
+            self.before_counts = self.history_counts(self.db_id)
         source_files = self.files_manifest("vibeon_uploads")
         db_bytes = command(["docker", "exec", self.db_id, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "vibeon", "-d", "vibeon", "-Atqc", "SELECT pg_database_size(current_database());"], reason="database_size_unavailable").strip()
         if not db_bytes.isdigit():
@@ -344,10 +450,10 @@ class Release:
         bind = "type=bind,source=" + str(self.backup_dir) + ",target=/backup"
         command(self.helper(self.db_image, "tar", "type=volume,source=vibeon_uploads,target=/files,readonly", bind) + ["-czf", "/backup/uploads.tar.gz", "-C", "/files", "."], reason="uploads_backup_failed", timeout=300)
         os.chmod(self.backup_dir / "uploads.tar.gz", 0o600)
-        # The consistent snapshot is complete. Serve users during the isolated
-        # restore rehearsal; later rollback always keeps the current live volumes.
-        self.resume_original()
-        self.stopped = False
+        # Only #665 holds the writer stopped through restore and schema verification.
+        if not self.materials:
+            self.resume_original()
+            self.stopped = False
         self.state("verifying")
         self.restore_container = "vibeon-restore-" + nonce
         self.restore_db_volume = self.restore_container + "-db"
@@ -371,6 +477,9 @@ class Release:
             command(self.helper(self.db_image, "tar", bind + ",readonly", "type=volume,source=" + self.restore_uploads_volume + ",target=/files") + ["-xzf", "/backup/uploads.tar.gz", "-C", "/files"], reason="uploads_restore_verification_failed", timeout=300)
             if self.files_manifest(self.restore_uploads_volume) != source_files:
                 raise ReleaseError("uploads_restore_content_mismatch")
+            if self.materials:
+                self.migrate_materials(self.restore_container)
+                self.rehearsed = True
         finally:
             self.cleanup_restore()
         if self.daily_receipt is not None:
@@ -541,18 +650,24 @@ class Release:
 
     def apply(self):
         with release_lock(self.root):
+            if self.materials:
+                original = Release(self.rollback_sha, self.rollback_image, self.rollback_sha, self.rollback_image,
+                                   self.compose_sha256, self.expected_current_image, self.root, self.allowed_proxy_image)
+                original.verified_running_release()
             self.inspect()
-            # A release does not create a full copy and does not wait for one.
-            # The newest verified pair stays; another is taken only on request.
+            # The one-time schema release always takes its own verified full pair.
             self.retain()
             try:
-                if not self.daily_policy:
+                if self.materials or not self.daily_policy:
                     self.stop()
                     self.backup()
                 if self.config_fingerprint() != self.config_before or self.live_migrations(self.db_id) != self.migrations:
                     raise ReleaseError("configuration_changed_during_backup")
-                self.verify(self.app_id, self.current_image, None)
-                self.state("switching")
+                if self.materials:
+                    self.commit_materials()
+                else:
+                    self.verify(self.app_id, self.current_image, None)
+                    self.state("switching")
                 self.cutover = True
                 self.switch(self.image, self.sha)
                 self.state("released")
@@ -566,12 +681,20 @@ class Release:
                             return {"status": "rolled_back", "reason": reason, "sha": self.rollback_sha, "image": self.rollback_image}
                         if self.stopped:
                             self.resume_original()
+                        if self.migration_started:
+                            # Lost COMMIT acknowledgement or failed postcondition:
+                            # never claim the live database is unchanged.
+                            self.state("rolled_back")
+                            return {"status": "rolled_back", "reason": reason,
+                                    "sha": self.rollback_sha, "image": self.rollback_image}
                         self.state("cleanup_failed" if reason == "restore_cleanup_failed" else "unchanged")
                         return {"status": "unchanged", "reason": reason}
                     except BaseException:
                         self.state("rollback_failed")
                         raise ReleaseError("rollback_failed") from None
 
+            if self.materials:
+                return {"status": "released", "sha": self.sha, "image": self.image}
             return self.retention_report("released")
 
 
@@ -586,6 +709,7 @@ def main():
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--allowed-proxy-image", default=None)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--materials-665", action="store_true")
     mode.add_argument("--storage-only", action="store_true")
     mode.add_argument("--daily-full-backup", action="store_true")
     def interrupted(_signum, _frame):
@@ -597,10 +721,15 @@ def main():
         signal.signal(sig, interrupted)
     try:
         options = vars(parser.parse_args())
+        materials = options.pop("materials_665")
         storage_only = options.pop("storage_only")
         daily_full_backup = options.pop("daily_full_backup")
         release = Release(**options, retention_enabled=True, daily_policy=True)
-        if daily_full_backup:
+        if materials:
+            # Preserve journal, image and override verification without rotation.
+            release.materials = True
+            report = release.apply()
+        elif daily_full_backup:
             report = release.daily_full_backup()
         elif storage_only:
             report = release.maintain_storage()

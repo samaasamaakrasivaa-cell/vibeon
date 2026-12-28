@@ -50,7 +50,7 @@ CAPACITY_WARNING_MARGIN = 1024**3
 RETENTION_METRICS = {"images_removed", "verified_full_backups", "full_backup_candidates", "full_backup_candidate_bytes"}
 INVENTORY_METRICS = {"extra_backup_images", "unregistered_images", "other_retained_images", "image_sweep_deferred"}
 OPTIONAL_RETENTION_METRICS = {"full_backups_removed", "full_backups_removed_bytes"}
-ENGINE_CODES = {"unexpected_current_image", "migration_set_mismatch", "schema_change_requires_separate_release", "configuration_changed_during_backup", "database_clients_still_connected", "insufficient_backup_space", "database_backup_failed", "uploads_backup_failed", "database_restore_verification_failed", "uploads_restore_verification_failed", "uploads_restore_content_mismatch", "restore_cleanup_failed", "app_switch_failed", "app_health_failed", "rollback_failed", "release_already_running", "interrupted_release_requires_recovery", "unknown_database_peer", "unsupported_volume_topology", "compose_contract_mismatch", "release_interrupted", "storage_only_identity_invalid", "daily_backup_identity_invalid", "daily_backup_not_fresh",
+ENGINE_CODES = {"materials_history_mismatch", "materials_transaction_failed", "materials_backup_required", "unexpected_current_image", "migration_set_mismatch", "schema_change_requires_separate_release", "configuration_changed_during_backup", "database_clients_still_connected", "insufficient_backup_space", "database_backup_failed", "uploads_backup_failed", "database_restore_verification_failed", "uploads_restore_verification_failed", "uploads_restore_content_mismatch", "restore_cleanup_failed", "app_switch_failed", "app_health_failed", "rollback_failed", "release_already_running", "interrupted_release_requires_recovery", "unknown_database_peer", "unsupported_volume_topology", "compose_contract_mismatch", "release_interrupted", "storage_only_identity_invalid", "daily_backup_identity_invalid", "daily_backup_not_fresh",
                 "daily_backup_interrupted", "daily_backup_verification_failed"}
 TOOLING_INSTALLER = r'''
 import fcntl, hashlib, json, os, pathlib, re, sys, tempfile
@@ -521,12 +521,14 @@ class Connection:
             if reply.decode().strip() != image:
                 raise DeliveryError("loaded_image_identity_mismatch")
 
-    def apply(self, phase, image, fallback, expected, policy, *, storage_only=False, daily_full_backup=False):
+    def apply(self, phase, image, fallback, expected, policy, *, storage_only=False, daily_full_backup=False, materials=False):
         args = ["python3", "-B", self.remote_directory + "/release-apply.py", "--sha", phase.source, "--image", image,
                 "--rollback-sha", phase.fallback_source, "--rollback-image", fallback,
                 "--compose-sha256", policy["compose_sha256"], "--expected-current-image", expected,
                 "--allowed-proxy-image", policy["shared_proxy_image"]]
-        if storage_only:
+        if materials:
+            args.append("--materials-665")
+        elif storage_only:
             args.append("--storage-only")
         elif daily_full_backup:
             args.append("--daily-full-backup")
@@ -619,25 +621,38 @@ def deliver(target, policy, candidate_image=None):
                     report["maintenance_revision"] = target
                     sweep_staging(connection, target, report)
                 return report
-            # Drop old full copies before the new image is measured. The running
-            # application is not switched. A full copy is not created here.
+            # Probe capacity before staging. #665 never rotates recovery sets.
             before_transfer = last_probe = connection.capacity(target, 0, len(phases))
             assert_current_main(target)
             connection.stage(target)
             if connection.preflight(policy["shared_proxy_image"], target) != state:
                 raise DeliveryError("current_image_changed_before_release")
             assert_current_main(target)
-            live = Phase(state.revision, state.revision, state.image)
-            reclaim = connection.apply(live, state.image, state.image, state.image, policy, storage_only=True)
-            if reclaim["status"] != "storage_maintained":
-                report = {"status": reclaim.get("status", "blocked"),
-                          "reason": reclaim.get("reason", "storage_reclaim_failed"),
-                          "storage_capacity": capacity_metrics(before_transfer),
-                          "storage_capacity_latest": capacity_metrics(last_probe)}
-                if summary := reclaim.get("storage_retention"):
-                    report["storage_retention"] = summary
-                return report
-            reclaimed = reclaim.get("storage_retention")
+            # #665 must keep all previous recovery sets and images. No rotation.
+            materials = state.revision == "69480c04e79ae162ec3d453337ab724212399cf1"
+            if materials:
+                approved = "895c8c58c8fcba45f3ab4545f3ef72633f255de6"
+                if phases != [Phase(target, state.revision, state.image)] or not is_ancestor(approved, target):
+                    raise DeliveryError("materials_scope_changed")
+                changes = command(["git", "diff", "--no-renames", "--name-only", "-z", approved, target, "--"],
+                                  "release_diff_unavailable")
+                reviewed = {b"deploy/release-apply.py", b"scripts/run-delivery.py", b"scripts/test-release-apply.py",
+                            b"scripts/test-release-apply-docker.py", b"scripts/test-release-capacity.py",
+                            b"docs/RELEASE_RUNBOOK.md"}
+                if not changes.endswith(b"\0") or set(changes[:-1].split(b"\0")) != reviewed:
+                    raise DeliveryError("materials_scope_changed")
+            else:
+                live = Phase(state.revision, state.revision, state.image)
+                reclaim = connection.apply(live, state.image, state.image, state.image, policy, storage_only=True)
+                if reclaim["status"] != "storage_maintained":
+                    report = {"status": reclaim.get("status", "blocked"),
+                              "reason": reclaim.get("reason", "storage_reclaim_failed"),
+                              "storage_capacity": capacity_metrics(before_transfer),
+                              "storage_capacity_latest": capacity_metrics(last_probe)}
+                    if summary := reclaim.get("storage_retention"):
+                        report["storage_retention"] = summary
+                    return report
+                reclaimed = reclaim.get("storage_retention")
             built = {}
             if candidate_image:
                 verify_local_image(candidate_image, target, target)
@@ -681,7 +696,9 @@ def deliver(target, policy, candidate_image=None):
                 if latest.image != expected:
                     raise DeliveryError("current_image_changed_before_release")
                 assert_current_main(target)  # Last external check before executor.
-                result = connection.apply(phase, built[phase.source], phase.fallback_image or built[phase.fallback_source], expected, policy)
+                mode = {"materials": True} if materials else {}
+                result = connection.apply(phase, built[phase.source], phase.fallback_image or built[phase.fallback_source],
+                                          expected, policy, **mode)
                 if result["status"] != "released":
                     result["completed_phases"] = completed
                     result["storage_capacity"] = capacity_metrics(before_transfer)

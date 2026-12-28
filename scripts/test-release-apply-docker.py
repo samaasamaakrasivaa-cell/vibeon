@@ -213,7 +213,45 @@ def main():
                 verified = list((deployment / "backups/releases").glob("*/verified.json"))
                 if len(verified) != 1 or json.loads(verified[0].read_text()).get("kind") != "daily":
                     raise RuntimeError("backup_restore_rehearsal_not_verified")
-            print(json.dumps({"status": "passed", "scenarios": ["backup_failure_resumes_original", "verified_daily_snapshot", "same_day_backup_idempotent", "routine_release_reuses_daily_snapshot", "failed_candidate_rolls_back_without_data_loss", "optional_docker_fields"], "production_contact": False}))
+
+                # #665: exercise the same stopped writer, complete snapshot, isolated
+                # pg_restore + uploads, SQL rehearsal and application-only recovery.
+                # The fixture images have synthetic labels, so validate their actual
+                # metadata first. The production image pair is separately unit-tested.
+                transition = engine(BAD_SHA, CANDIDATE_SHA, daily=True)
+                transition.inspect()
+                transition.materials = True
+                transition.retain()
+                scripts = sorted((ROOT / "prisma/migrations").glob("*/migration.sql"))
+                earlier = [p for p in scripts if p.parent.name < delivery.MATERIALS_NAME]
+                previous = {p.parent.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in earlier}
+                sql = (ROOT / "prisma/migrations" / delivery.MATERIALS_NAME / "migration.sql").read_bytes()
+                transition.materials_sql = delivery.materials_transaction(sql, previous)
+                transition.migrations = previous
+                transition.target_migrations = {**previous, delivery.MATERIALS_NAME: delivery.MATERIALS_DIGEST}
+                client = ["docker", "exec", "-i", db_id, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "vibeon", "-d", "vibeon"]
+                setup = """ALTER TABLE _prisma_migrations ADD COLUMN started_at timestamptz DEFAULT now(),
+                           ADD COLUMN applied_steps_count integer DEFAULT 1;
+                           UPDATE _prisma_migrations SET checksum='""" + previous["20261103194346_init"] + "';\n"
+                for path in earlier:
+                    setup += path.read_text() + "\n"
+                    name = path.parent.name
+                    if name != "20261103194346_init":
+                        setup += f"INSERT INTO _prisma_migrations(id,checksum,migration_name,finished_at) VALUES('{name}','{previous[name]}','{name}',now());\n"
+                run(client, data=setup.encode())
+                transition.stop()
+                transition.backup()
+                if not transition.stopped or not transition.rehearsed or transition.live_migrations(db_id) != previous:
+                    raise RuntimeError("materials_restore_rehearsal_missing")
+                transition.commit_materials()
+                transition.resume_original()
+                if transition.live_migrations(db_id) != transition.target_migrations:
+                    raise RuntimeError("materials_ledger_invalid")
+                if run(client + ["-Atqc", "SELECT count(*) FROM fixture_answers"]).strip() != b"3":
+                    raise RuntimeError("materials_rollback_lost_history")
+                if transition.files_manifest("vibeon_uploads")["sha256"] != json.loads((transition.backup_dir / "verified.json").read_text())["uploads_sha256"]:
+                    raise RuntimeError("materials_rollback_lost_uploads")
+            print(json.dumps({"status": "passed", "scenarios": ["materials_restore_migrate_resume", "backup_failure_resumes_original", "verified_daily_snapshot", "same_day_backup_idempotent", "routine_release_reuses_daily_snapshot", "failed_candidate_rolls_back_without_data_loss", "optional_docker_fields"], "production_contact": False}))
         finally:
             for instance in engines:
                 if instance.restore_container:
