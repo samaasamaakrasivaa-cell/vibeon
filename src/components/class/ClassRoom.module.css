@@ -52,7 +52,7 @@
 .meetingButton svg {flex:none}
 .meetingButton span {display:grid;gap:2px;text-align:left}
 .meetingButton small {font-size:11px;font-weight:500}
-.meetingButton[data-state="running"] {background:light-dark(#e1f6ec,#123a30);color:light-dark(#096446,#93ecd0)}
+.meetingButton[data-state="running"] {border-color:var(--accent)}
 .meetingButton[data-state="ended"] {background:var(--surface2);color:var(--text2);border-color:var(--sep)}
 .meetingButton:hover {border-color:currentColor}
 .meetingButton:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
@@ -133,26 +133,10 @@
   min-inline-size: 0;
 }
 
-.onlineFlame {
-  position: absolute;
-  inset-inline-end: -3px;
-  inset-block-end: -2px;
-  display: grid;
-  place-items: center;
-  inline-size: 16px;
-  block-size: 16px;
-  border: 1px solid var(--surface);
-  border-radius: 50%;
-  color: var(--ok-text);
-  background: var(--surface);
-  pointer-events: none;
-}
-
 .inlineFlame {
   color: var(--ok-text);
 }
 
-.onlineFlame svg,
 .inlineFlame svg {
   inline-size: 12px;
   block-size: 12px;
@@ -329,7 +313,6 @@
   scroll-padding-block-start: min(45dvh, 296px);
 }
 
-.sideSetup,
 .sideActions,
 .sectionList {
   display: flex;
@@ -356,7 +339,6 @@
   flex: none;
 }
 
-.sideSetup,
 .sections {
   margin-block-end: 8px;
 }
@@ -453,13 +435,6 @@
 
   .sidebar {
     display: contents;
-  }
-
-  .sideSetup {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    margin: 0;
   }
 
   .tabs,
@@ -1240,9 +1215,113 @@
   }
 }
 
-.openCourse { flex: none; }
-@media (max-width: 840px) {
-  .top .openCourse { white-space: normal; font-size: 12px; padding: 5px 8px; }
-  .courseHeading { flex-wrap: wrap; }
-  .courseHeading :global(.cls-crumb) { flex: 1 1 100%; }
+
+/* The header uses the same three tracks and scrollbar allowance as the class. */
+.top { padding-block: 12px; }
+.courseHeading { flex: 1; gap: 10px; }
+.top .courseHeading :global(.cls-crumb) {
+  flex: 1; gap: 3px; padding: 7px 18px;
+  background: light-dark(#f5f7fc, var(--surface2)); border: 0; border-radius: 15px;
+}
+.top .courseHeading :global(.cls-crumb b) {
+  max-width: 16em; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  line-height: 1.15; letter-spacing: -.02em; font-size: clamp(17px, 1.5vw, 20px);
+}
+.courseRow { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; }
+.courseRow span { display: flex; transform: rotate(35deg); color: var(--accent); }
+.courseRow small { font-size: 12px; color: var(--text2); max-width: calc(100% - 24px); }
+.openCourse {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-weight: 600; font-size: 13px; color: var(--accent-text);
+  min-height: 24px; cursor: pointer;
+}
+.openCourse::before { content: ""; height: 13px; border-left: 1px solid var(--sep); margin-inline: 7px; }
+.session { display: grid; gap: 8px; width: clamp(180px, 18.5vw, 250px); }
+.call { display: flex; align-items: stretch; }
+.call :global(.btn) { flex: 1; padding: 6px 9px; min-height: 39px; border-radius: 12px; font-size: 13px; white-space: normal; line-height: 1.25; }
+.call svg { flex: none; }
+.call a:global(.cls-call), .call a + button:global(.btn) { background: #0871e4; color: white; }
+.call a:global(.cls-call):has(+ button) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.call a + button:global(.btn) {
+  flex: 0 0 40px; border-inline-start: 1px solid #ffffff66;
+  border-start-start-radius: 0; border-end-start-radius: 0;
+}
+.call :global(.btn):hover { filter: brightness(.95); }
+:global(.as-student) .session { width: 176px; }
+:global(.as-student) .call a:global(.cls-call) { background: var(--accent-bg); color: var(--accent-text); min-height: 58px; font-size: 14px; }
+.session .meeting { width: 100%; max-width: none; }
+.session .meetingButton { width: 100%; min-height: 39px; }
+.tools, .exitLanguage, .classPresence { gap: 8px; }
+.top .classButton, .top .exit, .tools .tool, .exitLanguage > :global(.seg) { min-height: 39px; }
+.classPresence { width: 100%; }
+.presence :global(.cls-people) { max-height: 86px; overflow-y: auto; padding: 3px; gap: 7px; }
+.presence :global(.cls-person) { width: 33px; height: 33px; }
+.presence :global(.cls-person)::after {
+  content: ""; position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px;
+  background: var(--surface); border: 2px solid var(--surface); border-radius: 50%; box-shadow: inset 0 0 0 2px var(--text3);
+}
+.presence :global(.cls-person.on)::after { background: var(--ok); box-shadow: none; }
+.sidebar :global(.lesson-review) {
+  width:100%; min-height:40px; margin-bottom:8px; background:var(--surface);
+  color:var(--text2); border:1px solid var(--sep); border-radius:12px; justify-content:flex-start; order:4;
+}
+.main :global(.tk-read .tk-head:has(> .tk-num)) {
+  display:block; position:relative; padding-inline-start:37px; padding-block-start:3px;
+}
+.main :global(.tk-read .tk-head .tk-num) {
+  position:absolute; inset-inline-start:0; top:3px; width:auto; min-width:26px; height:26px;
+  padding-inline:4px; margin:0; font-size:15px; line-height:26px; font-weight:700;
+  font-variant-numeric:tabular-nums; border-radius:8px; color:var(--accent-text); background:var(--accent-bg);
+  display:inline-flex; align-items:center; justify-content:center;
+}
+.main :global(.tk-read .tk-head .tk-title), .main :global(.tk-read .tk-head .tk-title::first-line) {
+  line-height:26px; font-size:17px; font-weight:600; text-wrap:pretty;
+}
+@media (min-width: 821px) {
+  .sidebar {padding-block-start:0}
+  .grid:not(.homeworkGrid) .stickyNotes :global(.cls-snote textarea) {height: min(28dvh, 226px)}
+  .exitLanguage {min-width:clamp(78px,8vw,110px)}
+  .tools {min-width:clamp(115px,10vw,136px)}
+  :global(.as-student) .presence :global(.cls-person) {width:clamp(32px,3.5vw,48px);height:clamp(32px,3.5vw,48px);font-size:17px}
+}
+@media (max-width: 1100px) {
+  .courseHeading {flex-direction:column;align-items:stretch;gap:5px}
+  .session {display:flex;width:100%;align-items:stretch;gap:5px}
+  .session .meeting {width:auto;flex:1;display:grid}
+  .call {flex:1.4}
+  .call :global(.btn), .session .meetingButton {font-size:12px;padding:4px 6px}
+  .top .courseHeading :global(.cls-crumb) {padding:5px 10px}
+  .courseRow small, .openCourse {font-size:11px}
+  .tools, .exitLanguage, .classPresence {gap:4px}
+  .top .classButton {font-size:0;gap:0}
+  .heading {gap:6px}
+}
+@media (max-width: 820px) {
+  .top {grid-template-columns: minmax(0,1fr) minmax(150px, 1fr); gap:6px; padding:6px 10px}
+  .top > :global(.cls-logo) {grid-column:1;grid-row:1;justify-self:start;align-self:start;width:36px;margin-top:7px}
+  .heading {display:contents}
+  .courseHeading {display:contents}
+  .top .courseHeading :global(.cls-crumb) {grid-column:1/-1;grid-row:1;margin-inline-start:42px;justify-self:stretch}
+  .session {grid-column:1/-1;grid-row:2}
+  .tools {grid-row:3;grid-column:1;justify-self:stretch}
+  .headerRight {grid-row:3;grid-column:2;gap:5px}
+  .top .courseHeading :global(.cls-crumb b) {font-size:16px;max-width:100%;text-wrap:balance}
+  .top .classButton, .top .exit, .tools .tool, .exitLanguage > :global(.seg) {min-height:32px;font-size:12px}
+  :global(.as-student) .presence :global(.cls-person) {width:28px;height:28px}
+  :global(.as-student) .call a:global(.cls-call) {font-size:13px;padding-inline:3px;text-align:center}
+  .call a + button:global(.btn) {flex-basis:36px}
+  .openCourse {min-height:28px}
+  .presence :global(.cls-person) {width:24px;height:24px}
+  .presence :global(.cls-people) {gap:3px;max-height:60px}
+  :global(.as-student) .session {grid-column:1;max-width:100%;justify-self:center;flex-direction:column}
+  :global(.as-student) .headerRight {grid-row:2}
+  .main :global(.tk-read .tk-head .tk-title), .main :global(.tk-read .tk-head .tk-title::first-line) {font-size:16px}
+}
+@media (max-width: 390px) {
+  .top .courseHeading :global(.cls-crumb) {padding-inline:6px}
+  .courseRow {gap:2px;flex-wrap:nowrap}
+  .courseRow small {font-size:10px}
+  .openCourse {flex:none;font-size:10px;gap:1px}
+  .openCourse::before {margin-inline:3px}
+  .tools .previewTool {font-size:11px;padding:0 3px}
 }

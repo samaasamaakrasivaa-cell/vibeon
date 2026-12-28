@@ -19,11 +19,19 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     const card = (p, task) => p.locator("#task-" + task.id);
     const flag = (task, index) => card(t, task).locator('[data-difficulty="' + index + '"]');
     const marked = (task, index, on) => t.waitForFunction(([id, i, expected]) =>
-      document.querySelector('#task-' + id + ' [data-difficulty="' + i + '"]')?.getAttribute("aria-pressed") === String(expected)
-      && !document.querySelector('#task-' + id + ' [data-difficulty="' + i + '"]').disabled, [task.id, index, on], { timeout: 8000 });
+      {
+        const el = document.querySelector('#task-' + id + ' [data-difficulty="' + i + '"]');
+        return el && !el.disabled && (el.dataset.marked ?? el.getAttribute("aria-pressed")) === String(expected);
+      }, [task.id, index, on], { timeout: 8000 });
+    const clickFlag = async (task, index) => {
+      const trigger = flag(task, index);
+      if (task !== gap) return trigger.click();
+      if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+      await card(t, gap).locator('[data-menu-flag="' + index + '"]').click();
+    };
     const toggle = async (task, index, on) => {
       const response = t.waitForResponse(r => r.url().endsWith(url) && r.request().method() === "POST", { timeout: 6000 });
-      await flag(task, index).click();
+      await clickFlag(task, index);
       assert.equal((await response).status(), 200);
       await marked(task, index, on);
     };
@@ -87,7 +95,7 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     assert((await flag(test, 1).boundingBox()).width >= 28);
     assert(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await t.route("**/difficulties", r => r.request().method() === "POST" ? r.abort() : r.continue());
-    await flag(gap, 0).click();
+    await clickFlag(gap, 0);
     await card(t, gap).locator('[aria-invalid="true"][data-difficulty]').waitFor();
     assert.equal((await read()).length, 1);
     await t.unroute("**/difficulties");

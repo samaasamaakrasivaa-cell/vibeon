@@ -513,14 +513,14 @@ async function run(test) {
       await open(b, nb, "lesson");
       await open(t, na, "lesson");
       const initial = await t.evaluate(() => [window.scrollY, document.querySelector("main").scrollTop]);
-      await click(t, /^К разбору/);
+      await click(t, /^Разобрать на уроке/);
       await click(dialog(t), /Question539/);
       await text(dialog(t), "Ответ ученика").waitFor();
       assert((await dialog(t).innerText()).includes("№ 2"));
       await click(dialog(t), "Оставить на потом");
       await sleep(350);
       assert.deepEqual(await t.evaluate(() => [window.scrollY, document.querySelector("main").scrollTop]), initial);
-      await click(t, /^К разбору/);
+      await click(t, /^Разобрать на уроке/);
       await click(dialog(t), /Third/);
       const audio = dialog(t).locator("audio");
       await audio.evaluate(async (el) => {

@@ -23,3 +23,21 @@
 .list button, .list div { display: block; width: 100%; padding: 6px; text-align: left; }
 .list button:hover { background: var(--accent-bg); }
 .list small { display: block; color: var(--text2); }
+
+.menuFlag {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border-top: 1px solid var(--sep);
+  padding: 9px 0 4px;
+  margin-top: 5px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.menuFlag[aria-pressed=true] svg {color: #bc6206}
+.menuFlag[aria-invalid=true] {color: var(--bad-text)}
+.menuFlag:focus-visible {outline: 2px solid var(--accent)}
+@media (pointer:coarse) { .menuFlag {min-height:44px} }

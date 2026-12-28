@@ -58,7 +58,7 @@ export function useDifficulties(d: ClassData, answers: Record<string, Answers>, 
     const a = url && sid && scope(task, sid);
     if (!a) return null;
     const active = flags.filter(f => !f.archived && attemptKey(f) === attemptKey(a));
-    return (index: number) => {
+    return (index: number, menu = false) => {
       const existing = active.find(f => f.index === index);
       const target = JSON.stringify([attemptKey(a), index]);
       const failed = error === target || error === "read";
@@ -84,13 +84,18 @@ export function useDifficulties(d: ClassData, answers: Record<string, Answers>, 
           if (seq.current !== n) setRetryRead(i => i + 1);
         }
       };
-      return <button type="button" className={styles.flag} data-difficulty={index} aria-label={label} title={label}
+      const action = failed ? (en ? "Retry" : "Повторить") : existing ? (en ? "Remove flag" : "Снять отметку")
+        : (en ? "Mark difficulty" : "Отметить затруднение");
+      const control = <button type="button" className={menu ? styles.menuFlag : styles.flag}
+        data-difficulty={menu ? undefined : index} data-menu-flag={menu ? index : undefined} aria-label={menu ? action + " · " + name(a.sid) + " · " + (index + 1) : label} title={label}
         aria-pressed={!!existing} aria-invalid={failed} disabled={!!busy || (!snapshot && !failed)}
         onMouseDown={e => e.preventDefault()} onClick={e => { e.stopPropagation(); void toggle(); }}>
         {failed ? "!" : busy === target ? "…" : <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15"
           fill={existing ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
           <path d="M4 18V3q3-2 6 0t6 0v9q-3 2-6 0t-6 0" /></svg>}
+        {menu && action}
       </button>;
+      return { control, marked: !!existing, failed, label };
     };
   };
   const list = (go: (flag: Difficulty) => void) => !url ? null : <>

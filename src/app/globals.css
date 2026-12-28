@@ -4114,3 +4114,19 @@ svg.i { pointer-events: none; }
   #my-homework .study-copy { flex-basis: 100%; }
   #my-homework .study-row .btn { width: 100%; }
 }
+
+
+.tk-gapw .tk-tries-dots {position:relative;width:24px;height:30px}
+.tk-gapw .tk-tries-dots[aria-expanded=true] {background:var(--accent-bg)}
+.tk-flag-badge {position:absolute;width:15px;height:15px;padding:1px;right:-7px;top:-4px;background:#ffefd2;color:#ad5700;border-radius:5px;pointer-events:none}
+.tk-tries-pop.on {overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;max-width:calc(100vw - 16px);min-width:0;width:327px;gap:5px;padding:12px 15px}
+.tk-tries-pop .tk-attempts {display:flex;flex-wrap:wrap;gap:6px}
+.tk-tries-pop .tk-attempts > span {border-radius:7px;padding:4px 7px;background:var(--surface2)}
+.tk-tries-pop .tk-attempts .ok {background:var(--ok-bg)}
+.tk-tries-pop .tk-attempts .bad {background:var(--bad-bg)}
+.tk-comment-toggle {display:flex;justify-content:space-between;padding:8px 0 4px;color:var(--accent-text);font-weight:600;border-top:1px solid var(--sep)}
+.tk-tries-pop .tk-gnote-txt {background:var(--accent-bg);border-radius:7px;padding:7px 9px;white-space:pre-wrap}
+@media(pointer:coarse) {
+  .tk-gapw .tk-tries-dots {width:28px;height:32px}
+  .tk-comment-toggle {min-height:40px;align-items:center}
+}
