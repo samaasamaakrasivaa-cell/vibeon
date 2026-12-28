@@ -5,13 +5,13 @@
   "key": "STUDENT-DEMO-PAIR-DESIGN",
   "owner": "student",
   "progress": {
-    "base_sha": "76f045e9b6145e173b7f9c5240441b6b98f59c61",
+    "base_sha": "5d2f472a09d38a395dfb6eb1823876d92a4aa0c7",
     "branch": "codex/student/demo-pair-design",
-    "head_sha": "b07c1b6af785783c912d158f355c24d401cae590",
-    "next": "Сверить CI и получить независимую оценку Platform, Finance и Tech Lead до согласования контура",
+    "head_sha": "af0f9c8d696a7d1876a76918bfa90d3c9023e2af",
+    "next": "Проверить запускатор в Docker, согласовать с Platform и Finance допуск опубликованного образа без доступа к рабочей БД",
     "pr": 683,
     "stage": "review",
-    "test_run": 52260057895
+    "test_run": 52263476205
   },
   "release": null,
   "source": "direct",
