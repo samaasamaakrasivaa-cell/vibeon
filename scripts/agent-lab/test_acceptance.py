@@ -75,6 +75,23 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual(client.call_count, 3)
                 scenario.assert_not_called()
 
+    def test_failed_scenario_still_checks_cleanup(self):
+        from contextlib import nullcontext
+        with patch.object(lab, "container", return_value=nullcontext("allocated")), \
+                patch.object(lab, "inspect", return_value={}), patch.object(lab, "owned"), \
+                patch.object(lab, "docker", return_value=b"") as docker, patch.object(lab, "report") as report:
+            with self.assertRaisesRegex(ValueError, "scenario"):
+                with lab.unit("run.demo", "none"):
+                    raise ValueError("scenario")
+            docker.assert_called_once_with("ps", "-aq", "--filter", "label=io.vibeon.lab=run.demo")
+            report.assert_called_once_with("removed run.demo")
+            report.reset_mock()
+            docker.return_value = b"leftover"
+            with self.assertRaises(RuntimeError):
+                with lab.unit("run.demo", "none"):
+                    pass
+            report.assert_not_called()
+
     def test_workflow_and_failure_boundary(self):
         steps = CI.split("      - name: Check the released image in disposable labs\n")[1]
         acceptance, failure = steps.split("      - name: Flag acceptance failure", 1)

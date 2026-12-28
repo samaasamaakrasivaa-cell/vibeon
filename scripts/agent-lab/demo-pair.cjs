@@ -209,18 +209,26 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await dialog.getByLabel("Ученик или группа").selectOption("s:" + id);
     await dialog.getByText(title, { exact: true }).click();
     await dialog.getByRole("button", { name: /Открыть доступ · 1/ }).click();
-    await dialog.getByRole("status").waitFor();
+    await dialog.getByRole("status").filter({ hasText: "Доступ открыт" }).waitFor();
     await teacher.goto("/teacher/profile");
-    await open.click();
-    await teacher.waitForURL(/\/student(\/|$)/);
+    // switchCabinet performs a full navigation. Observe the original document
+    // response before clicking instead of racing it with a second navigation.
+    async function switchTo(button, path) {
+      const [response] = await Promise.all([
+        teacher.waitForResponse(r => r.request().isNavigationRequest() && r.url() === origin + path),
+        button.click(),
+      ]);
+      assert.equal(response.status(), 200);
+      await teacher.waitForURL(origin + path, { waitUntil: "load" });
+    }
+    await switchTo(open, "/student");
+    await teacher.locator(".demobar").waitFor();
     await teacher.goto("/student/lessons");
     await teacher.getByText(title, { exact: true }).waitFor();
     assert.equal((await teacher.request.get("/class/" + lessonId)).status(), 404);
     await student.goto("/student/lessons");
     assert(!(await student.locator("body").innerText()).includes(title));
-    await teacher.locator(".demobar button").click();
-    await teacher.waitForURL(/\/teacher(\/|$)/);
-    assert.equal((await teacher.goto("/teacher")).status(), 200);
+    await switchTo(teacher.locator(".demobar button"), "/teacher");
     assert.equal(await db.session.count({ where: { userId: pair.userId } }), 0);
     const [ttl] = await db.$queryRaw`SELECT bool_and("expiresAt" <= deadline) AS bounded
       FROM "Session" CROSS JOIN demo_lab.lease`;

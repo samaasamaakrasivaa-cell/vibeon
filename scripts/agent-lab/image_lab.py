@@ -61,10 +61,13 @@ def owned(info, cid, label, image=None):
 
 @contextmanager
 def unit(label, network, *args, image=None):
-    with container(network, "--label", LABEL+"="+label, *args) as cid:
-        owned(inspect(cid), cid, label, image)
-        yield cid
-    require(not docker("ps", "-aq", "--filter", "label="+LABEL+"="+label).strip())
+    try:
+        with container(network, "--label", LABEL+"="+label, *args) as cid:
+            owned(inspect(cid), cid, label, image)
+            yield cid
+    finally:
+        require(not docker("ps", "-aq", "--filter", "label="+LABEL+"="+label).strip())
+        report("removed "+label)
 
 
 def sql(db, query):

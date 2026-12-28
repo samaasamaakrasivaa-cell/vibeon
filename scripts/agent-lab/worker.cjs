@@ -307,7 +307,9 @@ async function main() {
   app?.kill();
   out("PASS revoked expired attachments preserved external=0");
 }
-main().then(() => process.exit(0)).catch(() => {
-  out("FAIL " + phase);
+main().then(() => process.exit(0)).catch(error => {
+  // Only a bounded source location, never a URL, error text or stack trace.
+  const line = phase === "scenario" && /\/lab\/scenario[.]cjs:([0-9]{1,4}):/.exec(error?.stack || "");
+  out("FAIL " + phase + (line ? ":" + line[1] : ""));
   process.exit(1);
 });
