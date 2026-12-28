@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "0f5d3e099ff9a052423368451ea4b76b74e04204",
     "branch": "codex/homework/saved-writing-review",
-    "head_sha": "9817d77aefaca2eb68fea84791ecc826ac5b0f6d",
-    "next": "Диагностика сценария ДЗ и CI.",
+    "head_sha": "80c61c61162a4eb8517b306266545f206f80c83c",
+    "next": "Независимая приёмка координатора после CI. ДЗ, урок, ширина 390/1360 и изоляция классов PASS.",
     "pr": 685,
-    "stage": "implementation"
+    "stage": "review",
+    "test_run": 52377684218
   },
   "release": null,
   "source": "direct",
