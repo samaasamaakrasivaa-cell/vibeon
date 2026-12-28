@@ -25,7 +25,8 @@ jobs:
             --label "io.vibeon.recipe-revision=$GITHUB_SHA" \
             --build-arg "BUILD_STAMP=$GITHUB_SHA" --build-arg "APP_VERSION=$GITHUB_SHA" \
             -t "vibeon-release:$GITHUB_SHA" .
-      - name: Demo and independent Finance fixture
+      - name: Pair, demo and independent Finance fixture
         run: |
+          python3 -B scripts/agent-lab/image_lab.py pair
           python3 -B scripts/agent-lab/image_lab.py demo
           python3 -B scripts/agent-lab/image_lab.py finance

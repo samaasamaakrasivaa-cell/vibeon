@@ -122,6 +122,7 @@ def scenario(run, image, driver, sha, mode):
         fixture, app = secrets.token_hex(32), secrets.token_hex(32)
         sql(db, f"""CREATE ROLE fixture LOGIN PASSWORD '{fixture}';
             CREATE ROLE lab_app LOGIN PASSWORD '{app}';
+            REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
             REVOKE ALL ON DATABASE agent_test FROM PUBLIC;
             GRANT CONNECT, CREATE ON DATABASE agent_test TO fixture;
             GRANT CONNECT ON DATABASE agent_test TO lab_app;

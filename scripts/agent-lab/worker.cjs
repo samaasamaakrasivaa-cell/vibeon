@@ -86,6 +86,15 @@ async function startServer() {
     assert.equal(slot, "run");
     out("SEEDED");
     assert.equal((await input.next()).value, "app");
+    const [roles] = await db.$queryRaw`SELECT current_user::text AS driver,
+      NOT EXISTS (SELECT FROM pg_roles WHERE rolname IN ('fixture','lab_app') AND
+        (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) AS limited,
+      NOT has_schema_privilege('lab_app','public','CREATE')
+      AND NOT has_database_privilege('lab_app',current_database(),'CREATE')
+      AND NOT has_table_privilege('lab_app','public._prisma_migrations','SELECT')
+      AND NOT has_table_privilege('lab_app','public."Student"','TRUNCATE')
+      AND NOT pg_has_role('lab_app','fixture','MEMBER') AS isolated`;
+    assert.deepEqual(roles, { driver: "fixture", limited: true, isolated: true });
   } else app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3000"],
     { stdio: "ignore" });
   gateway = http.createServer((req, res) => serve(req, res).catch(() => res.destroy()));

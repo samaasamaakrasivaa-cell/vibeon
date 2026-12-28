@@ -114,6 +114,20 @@ async function linked(tx, id) {
   });
 }
 
+// Probe each financial constraint independently with an otherwise valid
+// two-way link. Never leave the fabricated link or a new row behind.
+async function rejectedCard(db, run, extra, reason) {
+  await assert.rejects(db.$transaction(async tx => {
+    await owns(tx, run);
+    const user = await tx.user.create({ data: { name: "Probe", role: "STUDENT",
+      email: "demo-probe@cabinet.vibeon.invalid", linkedUserId: teacherId } });
+    await tx.user.update({ where: { id: teacherId }, data: { linkedUserId: user.id } });
+    await tx.student.create({ data: { teacherId, userId: user.id, name: "Probe", status: "ACTIVE",
+      price: 0, billRule: "manual", ...extra } });
+    throw new Error("unexpected card accepted");
+  }), reason);
+}
+
 module.exports = async ({ teacher, student, lessonId }) => {
   isolated(teacher, student);
   const { PrismaClient } = createRequire("/app/package.json")("@prisma/client");
@@ -162,6 +176,11 @@ module.exports = async ({ teacher, student, lessonId }) => {
       () => db.$executeRaw`UPDATE "Student" SET price=100 WHERE false`,
     ]) await assert.rejects(check(), /demo_write_denied/);
 
+    for (const extra of [{ payType: "PACK" }, { payerName: "fixture" },
+      { payerTgToken: "fixture" }, { remindEveryDays: 1 }]) {
+      await rejectedCard(db, run, extra, /demo_free/);
+    }
+    assert.equal(await db.user.count(), 2);
     await teacher.goto("/teacher/profile");
     const demo = teacher.locator("#demo");
     await demo.getByRole("button", { name: "Создать тестового ученика" }).click();
@@ -171,11 +190,10 @@ module.exports = async ({ teacher, student, lessonId }) => {
       select: { id: true } })).id;
     const pair = await linked(db, id);
     await assert.rejects(linked(db, before.studentId), { code: "P2025" });
-    for (const extra of [{}, { payType: "PACK" }, { payerName: "fixture" },
-      { payerTgToken: "fixture" }, { remindEveryDays: 1 }]) {
-      await assert.rejects(db.student.create({ data: { teacherId, name: "Unlinked", status: "ACTIVE",
-        price: 0, billRule: "manual", ...extra } }), /demo_card_denied/);
-    }
+    await assert.rejects(db.student.create({ data: { teacherId, name: "Unlinked", status: "ACTIVE",
+      price: 0, billRule: "manual" } }), /demo_card_denied/);
+    await rejectedCard(db, run, {}, { code: "P2002" });
+    await linked(db, id);
     assert.equal(await db.student.count(), 2);
     const title = "Demo workspace · Northern lights";
     const material = await db.$transaction(async tx => {
