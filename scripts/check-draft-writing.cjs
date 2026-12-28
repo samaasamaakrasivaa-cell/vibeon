@@ -14,19 +14,23 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   const endpoint = "/api/class/" + lessonId + "/writing";
   const button = (parent, name) => parent.getByRole("button", { name, exact: true });
   const card = (page, id = taskId) => page.locator("#task-" + id);
-  const text = "I has a cat.";
+  const text = "I has a cat." + " word".repeat(135);
   const ai = "Проверить с ИИ";
   const base = { homework: true, studentId, taskId, values: { 0: text, 1: "" },
     answerScope: { revision: null, generation: 0, assigned: true } };
   const post = (p, data) => p.request.post(endpoint, { data: { ...base, ...data } });
   const answer = (id = taskId) => db.answer.findUniqueOrThrow({ where: {
     lessonInstanceId_taskId_studentId: { lessonInstanceId: lessonId, studentId, taskId: id } } });
+  // The fields are server rendered. Wait for both live subscriptions before the first edit.
+  const connected = page => page.locator(".cls-crumb small:not([role=status])").first().waitFor({ state: "attached", timeout: 15000 });
   await Promise.all([teacher.goto(url), student.goto(url)]);
+  await Promise.all([connected(teacher), connected(student)]);
   const t = card(teacher), s = card(student);
   await t.getByText(/Упражнение ещё не заполнено/).waitFor();
   assert.equal(await button(t, ai).count(), 0);
   await s.locator("textarea").first().fill(text);
   await button(t, ai).waitFor();
+  await t.getByText(/139 слов/).waitFor();
   assert.equal(await t.getByText(/ещё не заполнено/).count(), 0);
   assert.equal(await button(s, ai).count(), 0);
   assert(await s.locator("[data-hw-submit]").isDisabled());
@@ -35,6 +39,7 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   await button(t, "Отправить ученику").click();
   await t.getByText("Пометки отправлены ученику.").waitFor();
   await student.reload();
+  await connected(student);
   await button(s, "Пометки учителя").click();
   await s.locator(".pl-error-mark").first().click();
   await s.getByText("I have", { exact: true }).first().waitFor();
