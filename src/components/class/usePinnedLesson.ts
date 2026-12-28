@@ -1,5 +1,6 @@
 "use client";
 
+import type { Report } from "./roomReport";
 import type { LiveState } from "@/lib/live/access";
 import { pinnedLessonDecision } from "@/lib/class/pinned-lesson";
 import { useCallback, useEffect, useRef } from "react";
@@ -18,7 +19,7 @@ export type RoomState = {
 export function usePinnedLesson(
   lessonId: string, templateId: string | null, pinnedAt: number, materialRevision: string, preview: boolean, enabled: boolean,
   refresh: (reason: "pin" | "material") => void, onCurrent: () => void,
-  room: { revision: number; tag?: string; apply: (now: number, channel: string, state?: RoomState) => void },
+  room: { report: Report; revision: number; tag?: string; apply: (now: number, channel: string, state?: RoomState) => void },
 ) {
   const current = useRef({ lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent, room });
   current.current = { lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent, room };
@@ -40,15 +41,26 @@ export function usePinnedLesson(
       running = true;
       const requestedView = current.current;
       const revision = room.revision;
+      const started = Date.now();
       request = new AbortController();
       const timeout = setTimeout(() => request?.abort(), 8_000);
       try {
+        const packet = room.report.packet();
+        const headers = new Headers();
+        if (!preview) {
+          headers.set("X-Class-State", room.tag ?? "initial");
+          if (packet.header) headers.set("X-Class-Diagnostics", packet.header);
+        }
         const response = await fetch(`/api/class/${lessonId}/template${preview ? "?preview=student" : ""}`, {
           cache: "no-store",
-          headers: preview ? {} : { "X-Class-State": room.tag ?? "initial" },
+          headers,
           signal: request.signal,
         });
-        if (!response.ok) return;
+        if (!response.ok) {
+          room.report.mark("read-error", Date.now() - started, response.status);
+          return;
+        }
+        packet.ack();
         const result = await response.json();
         const view = current.current;
         if (!active || view.lessonId !== lessonId) return;
@@ -74,6 +86,7 @@ export function usePinnedLesson(
           }
         } else if (decision === "current") {
           mismatches = 0;
+          room.report.mark("reconcile", Date.now() - started, response.status);
           view.onCurrent();
           // An event or POST committed while this read was in flight.
           // Never acknowledge its older snapshot, even if the text is equal.
@@ -84,6 +97,7 @@ export function usePinnedLesson(
           }
         }
       } catch {
+        if (active) room.report.mark("read-error", Date.now() - started);
         // The next connection, foreground event or interval will try again.
       } finally {
         clearTimeout(timeout);
