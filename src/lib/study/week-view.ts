@@ -16,7 +16,7 @@ export async function weekView(studentId: string | null, tz: string, w: string |
     const end = new Date(l.startsAt.getTime() + l.durationMin * 60000);
     return {
       id: l.id, day: Math.round((dayStart(isoDay(l.startsAt, tz), tz).getTime() - from.getTime()) / 864e5), startMin: minutesOfDay(l.startsAt, tz), dur: l.durationMin,
-      title: l.template?.title ?? (l.isTrial ? t("sch.trial" as never) : t("cls.lesson" as never)), status: l.status, start: hhmm(l.startsAt, tz), end: hhmm(end, tz),
+      title: (teacher || l.template?.recipients.length ? l.template?.title : null) ?? (l.isTrial ? t("sch.trial" as never) : t("cls.lesson" as never)), status: l.status, start: hhmm(l.startsAt, tz), end: hhmm(end, tz),
       date: l.startsAt.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", timeZone: tz }), moved: !!l.movedFrom, past: end <= now,
     };
   });

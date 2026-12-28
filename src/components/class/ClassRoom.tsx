@@ -70,6 +70,7 @@ import { Board, type BObj } from "./Board";
 import { LessonImage } from "./LessonImage";
 import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
+import { roomReport } from "./roomReport";
 import { type RoomState, usePinnedLesson } from "./usePinnedLesson";
 import { lessonWriting } from "@/lib/class/lesson-writing";
 import { LessonWriting } from "./LessonWriting";
@@ -609,7 +610,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [showKeys, setShowKeys] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("vibeon.keys") === "0") setShowKeys(false); } catch { /* приватный режим */ } }, []);
   const room = useMemo(() => ({
-    revision: 0, tag: undefined as string | undefined,
+    report: roomReport(), revision: 0, tag: undefined as string | undefined,
     apply: (_now: number, _channel: string, _state?: RoomState) => {},
     invalidate() { this.revision++; this.tag = undefined; },
   }), [d.id, d.me.id, d.role, d.preview]);
@@ -1012,7 +1013,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const lastChatConnection = useRef<string | null>(null);
   const reconnectCheck = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => reconnectCheck.current?.abort(), [lessonStamp]);
-  const { connected, send: liveSend, reconcile, serverClock } = useLive(d.id, onEvent, () => {
+  const { connected, send: liveSend, reconcile, serverClock } = useLive(d.id, room.report, onEvent, () => {
     void recoverTeacherAnswers(true);
     checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
@@ -1054,9 +1055,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
       serverClock.current = now - Date.now();
       reconcile.current(channel);
       if (!state) return;
-      shared.receive(TEACHER_NOTE, state.teacher);
-      for (const { sid, text } of state.notes) shared.receive(sid, text);
-      if (!teacher && state.navigation) showStudentNavigation({ ...state.navigation, hidden: live.hidden }, hw);
+      let repaired = shared.receive(TEACHER_NOTE, state.teacher);
+      for (const { sid, text } of state.notes) if (shared.receive(sid, text)) repaired = true;
+      if (repaired) room.report.mark("repair-note");
+      if (!teacher && state.navigation) {
+        const before = lastStudentNavigation.current.at;
+        showStudentNavigation({ ...state.navigation, hidden: live.hidden }, hw);
+        const at = lastStudentNavigation.current.at;
+        if (at > before && !expiredRoomCommand(at, now)) room.report.mark("repair-navigation", now - at);
+      }
     };
   }, [room, shared.receive, serverClock, reconcile, teacher, showStudentNavigation, live.hidden, hw]);
   const [studentView, setStudentView] = useState(false);

@@ -1,3 +1,4 @@
+import { journal } from "@/lib/live/journal";
 import { learnerRoomEvent } from "@/lib/class/room-recovery";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import type { NextRequest } from "next/server";
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const ch = `class:${acc.host.id}`; // у группового занятия класс общий
   const channel = roomChannel(acc.host.id);
   const enc = new TextEncoder();
+  const trace = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const conn = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let cleanup = () => {};
   const stream = new ReadableStream({
@@ -69,17 +71,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const groupId = acc.group ? acc.host.groupId ?? acc.lesson.groupId : null;
       const unsubChat = studentId ? subscribe(`chat:${studentId}`, send)
         : groupId ? subscribe(`group-chat-read:${groupId}`, send) : undefined;
-      send("room", { channel, now: Date.now() });
+      const opened = Date.now();
+      journal(acc.host.id, user.id, acc.role, "open", 0, 200, trace);
+      send("room", { channel, now: opened, trace });
       join(ch, user.id, conn);
       publish(ch, "presence", { online: online(ch) });
       if (acc.role === "teacher") publish(ch, "classPositionRequest", {});
       void sendPlatformPresence();
       // раз в 20 секунд — пинг; заодно напоминаем всем, кто в классе (если чьё-то событие о входе потерялось)
+      let lastPing = opened;
       const ping = setInterval(() => {
-        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: online(ch) }); void sendPlatformPresence(); } catch { cleanup(); }
+        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: online(ch) }); void sendPlatformPresence();
+          if (Date.now() - lastPing > 26000) journal(acc.host.id, user.id, acc.role, "heartbeat", Date.now() - lastPing, 0, trace);
+          lastPing = Date.now();
+        } catch {
+          journal(acc.host.id, user.id, acc.role, "error", 0, 0, trace);
+          cleanup();
+        }
       }, 20000);
       // закрыть соединение — один раз (обрыв и отмена потока приходят оба)
-      cleanup = () => { if (done) return; done = true; clearInterval(ping); unsub(); unsubMeeting(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
+      cleanup = () => { if (done) return; done = true; journal(acc.host.id, user.id, acc.role, "close", Date.now() - opened, 0, trace); clearInterval(ping); unsub(); unsubMeeting(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
       const abort = () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } };
       req.signal.addEventListener("abort", abort, { once: true });
       if (req.signal.aborted) abort();
