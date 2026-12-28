@@ -111,9 +111,9 @@ export function LessonDiscussion({ lesson, en }: {lesson: string; en: boolean}) 
     } catch { setError(true); }
     finally { setContext(undefined); setBusy(false); }
   }
-  const title = en ? "Discuss in class" : "К разбору";
+  const title = en ? "Discuss in class" : "Разобрать на уроке";
   return <>
-    <button className="btn sm secondary" type="button" onClick={() => {setItems(undefined);setOpen(true);}}>
+    <button className="btn sm secondary lesson-review" type="button" onClick={() => {setItems(undefined);setOpen(true);}}>
       <Icon name="msg" size="sm" />{title}{!!items?.length && <span className="count">{items.length}</span>}
     </button>
     {open && <Dialog open onClose={close} locked={busy} title={title}>

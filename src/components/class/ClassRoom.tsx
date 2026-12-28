@@ -2487,14 +2487,30 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <div className={styles.heading}>
               <div className={styles.courseHeading}>
                 <div className="cls-crumb">
-                  {!connected && !d.preview
-                    ? <small role="status">{en ? "Reconnecting…" : "Восстанавливаем связь…"}</small>
-                    : <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>}
-                  <b title={d.title ?? undefined}>{d.templateId && <><Icon name="pin" size="sm"/> {en?"Pinned":"Закреплён"} · </>}{d.title ?? t("cls.noTemplate")}</b>
+                  <div className={styles.courseRow}>
+                    {d.templateId && <span role="img" aria-label={en ? "Pinned" : "Закреплено"}><Icon name="pin" size="sm" /></span>}
+                    {!connected && !d.preview
+                      ? <small role="status">{en ? "Reconnecting…" : "Восстанавливаем связь…"}</small>
+                      : <small title={d.crumbs ?? undefined}>{d.crumbs ?? d.course?.title ?? t("cls.lesson")}</small>}
+                    {!d.preview && <button type="button" className={styles.openCourse} aria-haspopup="dialog"
+                      onClick={() => teacher ? setDlg("pick") : setBrowse(true)}>
+                      {teacher ? t(templateId ? "cls.lpOther2" : "cls.pick") : en ? "Course lessons" : "Уроки курса"}
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+                    </button>}
+                  </div>
+                  <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
                 </div>
-                {!d.preview && <button className={`btn tinted sm ${styles.openCourse}`} aria-haspopup="dialog" onClick={()=>teacher?setDlg("pick"):setBrowse(true)}><Icon name="book" size="sm"/>{teacher?t("cls.lpOther2"):en?"Course lessons":"Уроки курса"}</button>}
-                {teacher && !d.preview && d.meeting && meeting && <MeetingControls key={d.id} meeting={meeting}
-                  en={en} send={rawSend} changed={setMeeting} />}
+                <div className={styles.session}>
+                  {personal && <small>{en ? "Current meeting" : "Связь · Текущее занятие"}</small>}
+                  <div className={styles.call}>
+                    {d.callLink ? (
+                      <a href={d.callLink} target="_blank" rel="noreferrer" className="btn cls-call"><Icon name="phone" size="sm" /><span>{t("cls.joinCall")}</span></a>
+                    ) : !teacher && <span className="btn cls-call off" title={t("cls.noCallHint")}>{t("cls.noCall")}</span>}
+                    {teacher && !d.preview && <CallLinkEdit lessonId={d.id} value={d.callOwn ? d.callLink ?? "" : ""} group={!!d.group} hasLink={!!d.callLink} />}
+                  </div>
+                  {teacher && !d.preview && d.meeting && meeting && <MeetingControls key={d.id} meeting={meeting}
+                    en={en} send={rawSend} changed={setMeeting} />}
+                </div>
               </div>
               {teacher && (
                 <div className={styles.tools}>
@@ -2514,7 +2530,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <div className={styles.classPresence}>
                 {teacher && (
                   <button type="button" className={`btn secondary sm ${styles.classButton}`} aria-label={t("cls.class")} title={t("cls.class")} aria-haspopup="dialog" onClick={() => setDlg("class")}>
-                    <Icon name="group" size="sm" />
+                    <Icon name="group" size="sm" />{t("cls.class")}
                   </button>
                 )}
                 <div className={styles.presence}>
@@ -2529,7 +2545,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
                       return (
                         <span key={person.id} className={`cls-person ${self || inClass || onPlatform ? "on" : ""}`} title={label} role="img" aria-label={label}>
                           {person.name.slice(0, 1).toUpperCase()}
-                          {!self && (inClass || onPlatform) && <span className={styles.onlineFlame} aria-hidden="true"><Icon name="flame" size="sm" /></span>}
                         </span>
                       );
                     })}
@@ -2537,7 +2552,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 </div>
               </div>
               <div className={styles.exitLanguage}>
-                <Link href={d.homeHref} onNavigate={onCabinetNavigate} className={`btn tinted sm ${styles.exit}`} title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" /></Link>
+                <Link href={d.homeHref} onNavigate={onCabinetNavigate} className={`btn tinted sm ${styles.exit}`} title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" />{en ? "Exit" : "Выйти"}</Link>
                 <LangSwitch lang={lang} label={t("common.language")} />
               </div>
             </div>
@@ -2808,33 +2823,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </main>
 
           <aside ref={sidebarRef} className={styles.sidebar}>
-            <div className={styles.sideSetup}>
-              <section className={`cls-what ${styles.sideCard}`} aria-label={t("cls.material")}>
-                {d.templateId && <span className="pill blue"><Icon name="pin" size="sm"/>{en?"Pinned now":"Закреплён сейчас"}</span>}
-                {d.course?.title && <small>{t("cls.courseOf", { c: d.course.title })}</small>}
-                <b>{d.title ?? t("cls.noTemplate")}</b>
-                {teacher ? <button type="button" className="btn tinted sm mt-1 self-start" onClick={() => setDlg("pick")}><Icon name="book" size="sm" />{t(templateId ? "cls.lpOther2" : "cls.pick")}</button>
-                  : !d.preview && <button type="button" className="alink small mt-1" onClick={()=>setBrowse(true)}>{t("cls.lpMine")}</button>}
-              </section>
-              <section className={styles.sideCard} aria-label={t("cls.call")}>
-                {personal && <small>{en?"Current meeting":"Связь · Текущее занятие"}</small>}
-                {d.callLink ? (
-                  <a href={d.callLink} target="_blank" rel="noreferrer" className="btn w-full cls-call"><Icon name="phone" size="sm" />{t("cls.joinCall")}</a>
-                ) : !teacher && <span className="btn w-full cls-call off" title={t("cls.noCallHint")}><Icon name="phone" size="sm" />{t("cls.noCall")}</span>}
-                {teacher && <CallLinkEdit lessonId={d.id} value={d.callOwn ? d.callLink ?? "" : ""} group={!!d.group} hasLink={!!d.callLink} />}
-              </section>
-            </div>
-
-            {teacher && !d.preview && difficulties.list(flag => {
-              if (gTeacher) setTaskView(v => ({ ...v, [flag.task]: flag.sid }));
-              spotlight(flag.task, "lesson");
-              requestAnimationFrame(() => requestAnimationFrame(() => {
-                const target = document.getElementById("task-" + flag.task)
-                  ?.querySelector<HTMLButtonElement>(`[data-difficulty="${flag.index}"]`);
-                target?.scrollIntoView({ block: "center" });
-                target?.focus({ preventScroll: true });
-              }));
-            })}
             <div className={styles.stickyNotes} data-classroom-sticky-notes>
               {personal && <small>{en?"Class notes · Read only":"Заметки занятия · Только чтение"} · {d.title}</small>}
               <fieldset disabled={!!personal} style={{display:"contents"}}>
@@ -2859,6 +2847,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
               />
               </fieldset>
             </div>
+            {teacher && !d.preview && difficulties.list(flag => {
+              if (gTeacher) setTaskView(v => ({ ...v, [flag.task]: flag.sid }));
+              spotlight(flag.task, "lesson");
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                const target = document.getElementById("task-" + flag.task)
+                  ?.querySelector<HTMLButtonElement>(`[data-difficulty="${flag.index}"]`);
+                target?.scrollIntoView({ block: "center" });
+                target?.focus({ preventScroll: true });
+              }));
+            })}
             {teacher && !d.preview && <LessonDiscussion key={d.id} lesson={d.id} en={en}/>}
             {personal ? <section className={styles.sideCard}>
               <b>{en?"Independent work":"Самостоятельная работа"}</b>
@@ -3665,15 +3663,19 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
     if (!r.ok) { setErr(r.error); return; }
     setOpen(false); router.refresh();
   };
-  if (!open) return <button type="button" className={`btn sm w-full ${hasLink ? "plain mt-1" : "tinted"}`} onClick={() => { setV(value); setOpen(true); }}><Icon name="link" size="sm" />{value ? t("cls.linkEdit") : t("cls.linkAdd")}</button>;
-  return (
+  const label = hasLink ? t("cls.linkEdit") : t("cls.linkAdd");
+  return <>
+    <button type="button" className="btn tinted sm" aria-haspopup="dialog" title={label} aria-label={label}
+      onClick={() => { setV(value); setErr(null); setOpen(true); }}><Icon name="link" size="sm" />{!hasLink && label}</button>
+    {open && <Dialog open title={label} locked={busy} onClose={() => setOpen(false)}>
     <div className="mt-2 flex flex-col gap-2">
-      <input className="input" autoFocus inputMode="url" value={v} placeholder="https://telemost.yandex.ru/…" aria-label={t("prof.callLink")} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setOpen(false); }} />
+      <input className="input" autoFocus inputMode="url" value={v} placeholder="https://telemost.yandex.ru/…" aria-label={t("prof.callLink")} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !busy) void save(); }} />
       <span className="hint">{group ? t("cls.linkHintGroup") : t("cls.linkHint")}</span>
       {err && <div className="alert">{err}</div>}
       <div className="flex gap-2"><button type="button" className="btn primary sm" disabled={busy} onClick={() => void save()}>{t("common.save")}</button><button type="button" className="btn plain sm" onClick={() => setOpen(false)}>{t("common.cancel")}</button></div>
     </div>
-  );
+    </Dialog>}
+  </>;
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */

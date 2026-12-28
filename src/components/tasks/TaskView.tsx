@@ -1,5 +1,5 @@
 "use client";
-import { DifficultySlot, DifficultyPair } from "./DifficultySlot";
+import { DifficultyContext, DifficultySlot, DifficultyPair } from "./DifficultySlot";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
 import { PlanReviewCtx, PlanReview } from "./PlanReview";
@@ -39,11 +39,15 @@ type Try = { v: string; ok: boolean };
  *  Ученик видит свои попытки и комментарий учителя, но не правильный ответ и не поле комментария.
  *  Три точки вертикально рядом с ответом: серые — попыток нет, красная — неверная, зелёная — верная.
  *  Нажать — какие варианты ученик вводил по очереди и комментарий учителя к этому ответу (его видит ученик). */
-function Tries({ hist = [], answer, tid, k, noKey, comment }: {
+function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
+  gapIndex?: number;
   hist?: Try[]; answer: string; tid: string; k: string; noKey?: boolean; comment?: { label: string; answered: boolean };
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const role = useTaskRole();
+  const renderFlag = useContext(DifficultyContext);
+  const flag = gapIndex === undefined ? null : renderFlag?.(gapIndex, true);
+  const [editing, setEditing] = useState(false);
   const key = useKey();
   const discussion = useContext(HomeworkDiscussionContext);
   const [notes, setNotes] = useSlot<Record<string, string>>(tid, "gnotes", {});
@@ -52,22 +56,43 @@ function Tries({ hist = [], answer, tid, k, noKey, comment }: {
   const [draft, setDraft] = useState(note);
   const box = useRef<HTMLSpanElement>(null);
   // окно — поверх страницы (карточка задания обрезает всё, что выходит за её край)
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const setOpen = (v: boolean) => {
-    if (v && box.current) { const r = box.current.getBoundingClientRect(); setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 296)), top: r.bottom + 6 }); }
+    setEditing(false);
     setOpenRaw(v);
   };
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpenRaw(false);
-    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
-  }, [open]);
-  const popStyle = at ? { position: "fixed" as const, left: at.left, top: at.top } : undefined;
+  useLayoutEffect(() => {
+    const anchor = box.current;
+    const pop = anchor?.querySelector<HTMLElement>(".tk-tries-pop");
+    if (!open || !anchor || !pop) return;
+    // Scrolling a field into view (including mobile keyboard focus) must
+    // reposition its menu, not dismiss it between the two clicks.
+    const fit = () => {
+      const r = anchor.getBoundingClientRect();
+      const above = r.top - 14, below = innerHeight - r.bottom - 14;
+      const up = below < pop.scrollHeight && above > below;
+      pop.style.maxHeight = Math.max(80, up ? above : below) + "px";
+      pop.style.left = Math.max(8, Math.min(r.left - 16, innerWidth - pop.offsetWidth - 8)) + "px";
+      pop.style.top = (up ? r.top - pop.offsetHeight - 6 : r.bottom + 6) + "px";
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(pop);
+    window.addEventListener("scroll", fit, true);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", fit, true);
+      window.removeEventListener("resize", fit);
+    };
+  }, [open, editing]);
   useEffect(() => { if (!open) setDraft(note); }, [note, open]);
   useEffect(() => {
     if (!open) return;
-    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const off = (e: MouseEvent) => {
+      if (!box.current || box.current.contains(e.target as Node)) return;
+      box.current.querySelector("textarea")?.blur();
+      setOpen(false);
+    };
     document.addEventListener("mousedown", off);
     return () => document.removeEventListener("mousedown", off);
   }, [open]);
@@ -77,27 +102,49 @@ function Tries({ hist = [], answer, tid, k, noKey, comment }: {
   if (role === "guest") return null;
   const student = role === "student";
   const dots = hist.length <= 3 ? hist : [hist[0], hist[1], hist[hist.length - 1]];
+  const gapMenu = gapIndex !== undefined && !discussion;
+  const attempts = hist.map((h, i) => (
+    <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>
+  ));
   const history = <>
     {key && !student && !noKey && <span className="tk-tries-ans">✓ {answer}</span>}
     {student && hist.length > 0 && <b className="small">{t("tk.myTries")}</b>}
-    {hist.length ? hist.map((h, i) => <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>) : <span className="muted">{t("tk.noTries")}</span>}
+    {attempts.length ? (gapMenu ? <span className="tk-attempts">{attempts}</span> : attempts)
+      : <span className="muted">{t("tk.noTries")}</span>}
   </>;
   if (discussion && comment) return <HomeworkThread taskId={tid} row={k} legacy={notes[k]} {...comment}
     attempts={{ dots: dots.map(({ ok }) => ok), history: <div className="hw-attempt-history">{history}</div> }} />;
   // ученик видит свои точки, если уже отвечал или учитель оставил комментарий
   if (student && !hist.length && !note) return null;
   return (
-    <span ref={box} className="tk-tries">
-      <button type="button" className={`tk-tries-dots ${note ? "noted" : ""}`} aria-expanded={open} aria-label={t("tk.tries")} title={t("tk.tries")} onClick={() => setOpen(!open)}>
+    <span ref={box} className={gapMenu ? "tk-tries tk-gap-menu" : "tk-tries"} onKeyDown={e => {
+      if (open && e.key === "Escape") {
+        e.stopPropagation();
+        box.current?.querySelector("button")?.focus({ preventScroll: true });
+        setOpen(false);
+      }
+    }}>
+      <button type="button" className={`tk-tries-dots ${note ? "noted" : ""}`} aria-expanded={open}
+        data-difficulty={flag ? gapIndex : undefined} data-marked={flag?.marked} aria-invalid={flag?.failed}
+        aria-label={flag?.marked ? t("tk.tries") + " · " + (lang === "en" ? "Difficulty marked" : "Отмечено затруднение") : t("tk.tries")} title={t("tk.tries")} onClick={() => setOpen(!open)}>
         {[0, 1, 2].map((i) => <i key={i} className={dots[i] ? (dots[i].ok ? "ok" : "bad") : ""} />)}
+        {flag?.marked && <svg className="tk-flag-badge" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" stroke="currentColor" strokeWidth="1.6">
+          <path d="M4 18V3q3-2 6 0t6 0v9q-3 2-6 0t-6 0" /></svg>}
       </button>
       {open && (
-        <span className="tk-tries-pop on" style={popStyle}>
+        <span className="tk-tries-pop on" style={{ position: "fixed" }}>
+          {gapMenu && !student && <b>{t("tk.tries")}</b>}
           {history}
           {!discussion && (student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
-            <textarea className="tk-tries-note" rows={2} value={draft} placeholder={t("tk.notePh")} aria-label={t("tk.notePh")}
-              onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
-            <span className="small muted">{t("tk.noteHint")}</span>
+            {flag && <button type="button" className="tk-comment-toggle" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+              {lang === "en" ? "Comment" : "Комментарий"} <span aria-hidden="true">{editing ? "⌃" : "⌄"}</span>
+            </button>}
+            {flag && !editing ? note && <span className="tk-gnote-txt">{note}</span> : <>
+              <textarea autoFocus={!!flag} className="tk-tries-note" rows={2} value={draft} placeholder={t("tk.notePh")} aria-label={t("tk.notePh")}
+                onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
+              <span className="small muted">{t("tk.noteHint")}</span>
+            </>}
+            {flag?.control}
           </>)}
         </span>
       )}
@@ -350,7 +397,6 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                       const shown = ck.reveal(k) && m === "bad";
                       return (
                         <span key={si} className="tk-gapw" data-ans={key && kind !== "dropdown" && !drag ? s.answers.join(" / ") : undefined}>
-                          <DifficultySlot index={gapNumbers.get(k)! - 1} />
                           {kind === "dropdown" ? (
                             <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
                           ) : drag ? (
@@ -377,7 +423,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                           </>}
                           {ck.showSolutions && s.answers.length > 0 && !same(val[k] ?? "", s.answers) &&
                             <Solution skipped={!val[k]?.trim()} text={s.answers.join(" / ")} />}
-                          <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
+                          <Tries gapIndex={gapNumbers.get(k)! - 1} hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
                             comment={{ label: t("tk.gapComment", { n: gapNumbers.get(k)! }), answered: !!val[k]?.trim() }} />
                         </span>
                       );
