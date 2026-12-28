@@ -23,7 +23,7 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writingComplete, writtenExercise, writingPrompts, writingValues } from "@/lib/homework-writing";
+import { criteriaWriting, writingComplete, writtenExercise, writingPrompts, writingValues } from "@/lib/homework-writing";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, homeworkHistoryStatusText, homeworkHistoryTone, type HomeworkHistoryEntry } from "./HomeworkTimeline";
@@ -73,7 +73,7 @@ import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
 import { roomReport } from "./roomReport";
 import { type RoomState, usePinnedLesson } from "./usePinnedLesson";
-import { lessonWriting } from "@/lib/class/lesson-writing";
+import { draftWriting, lessonWriting } from "@/lib/class/lesson-writing";
 import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
@@ -2173,6 +2173,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!(speechAnswer?.recording || speechAnswer?.source))
           : canReviewHomeworkTask(task.type, task.options);
         const writing = inHw && !d.preview && writtenExercise(task) && writingPrompts(task).length > 0;
+        const annotateDraft = writing && !task.archivedMaterial && assignedHwIds.has(task.id) &&
+          !returnedHomework.has(task.id) && !confirmedWriting(task.id) && draftWriting(task, answer);
         const managedWriting = !teacher && !d.preview && writtenExercise(task) && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
@@ -2198,7 +2200,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publication.report && <Ege38Published report={publication.report} />}
           </div>
         ) : null;
-        const publishedEssay = !!publishedWriting && (task.type === "essay" || task.type === "open");
+        const publishedEssay = !annotateDraft && !!publishedWriting && (task.type === "essay" || task.type === "open");
         const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
         const discussion = inHw && !d.preview && (!gTeacher || !!sid) ? {
           lessonId: writingLessonId, role: d.role, summaries: d.discussionByLesson?.[writingLessonId]?.summaries ?? {},
@@ -2251,7 +2253,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <DifficultyContext.Provider value={inHw || !teacher || d.preview ? null : difficulties.slot(task, sid)}>
           <TaskCard key={`${resetTick[task.id] ?? 0}:${builderRevision(task.options) ?? ""}`} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={inHw && writing && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
+            body={inHw && writing && !annotateDraft && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
               <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
@@ -2390,11 +2392,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
-          {!inHw && !d.preview && sid && sid !== "_" && (!gTeacher || m) && task.section === "lesson" &&
-            !hidden.has(task.id) && !task.options.teacherOnly && lessonWriting(task) &&
-            <LessonWriting key={sid} lessonId={d.id} studentId={sid} taskId={task.id} teacher={teacher}
+          {!d.preview && sid && sid !== "_" && (!gTeacher || m) && !task.options.teacherOnly &&
+            (inHw ? annotateDraft : task.section === "lesson" && !hidden.has(task.id) && lessonWriting(task)) &&
+            <LessonWriting key={sid} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
-          {writing && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
+          {annotateDraft && teacher && criteriaWriting(task) && writingComplete(writingValues(task, answer)) &&
+            <Link className="small mt-2 inline-block" prefetch={false}
+              href={`/homework/${writingLessonId}?${new URLSearchParams({ edit: task.id, historyFrom: d.homeworkHistoryFrom ?? d.id })}`}>
+              Открыть проверку по критериям
+            </Link>}
+          {writing && !annotateDraft && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
             complete={(savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true) || (writing && writingComplete(writingValues(task, answer)))}
             unsubmitted={isHomeworkDraft(answer)} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
