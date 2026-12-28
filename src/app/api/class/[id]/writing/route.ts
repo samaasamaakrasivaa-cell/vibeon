@@ -6,7 +6,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { classAccess, type LiveState } from "@/lib/live/access";
 import { rateLimit } from "@/lib/rate-limit";
-import { lessonWriting } from "@/lib/class/lesson-writing";
+import { draftWriting, lessonWriting } from "@/lib/class/lesson-writing";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { builderRevision } from "@/lib/tasks/builder-revision";
 import { materialWriting } from "@/lib/tasks/image-answer";
@@ -18,6 +18,7 @@ import { suggestWritingEdits, WritingAiError } from "@/lib/homework-writing-ai";
 import { AiError } from "@/lib/ai/gateway";
 
 const command = z.object({
+  homework: z.boolean().optional(),
   taskId: z.string().min(1).max(100), studentId: z.string().min(1).max(100),
   answerScope: z.object({ revision: z.string().nullable(), generation: z.number().int().nonnegative(), assigned: z.boolean() }),
   values: z.record(z.string().max(20000)),
@@ -47,12 +48,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const access = await classAccess(id, user);
   const member = access?.role === "teacher" ? access.slot.find(m => m.studentId === studentId) : access?.own;
   if (!access || !member?.student || member.studentId !== studentId || member.teacherId !== member.student.teacherId ||
-      !access.host.templateId || (access.host.live as LiveState | null)?.hidden?.includes(taskId)) return reply(404);
+      (!action.homework && (!access.host.templateId || (access.host.live as LiveState | null)?.hidden?.includes(taskId)))) return reply(404);
 
   const teacherId = member.student.teacherId;
   const scope = { lessonInstanceId: member.id, studentId, taskId };
   const task = await db.task.findFirst({ where: {
-    id: taskId, templateId: access.host.templateId, section: "lesson", hidden: false,
+    id: taskId, hidden: false,
+    ...(action.homework ? { section: { in: ["lesson", "homework"] } } : { templateId: access.host.templateId!, section: "lesson" }),
     template: { unit: { course: { teacherId } } },
   } });
   if (!task || !lessonWriting(task) || (task.options as { teacherOnly?: boolean } | null)?.teacherOnly) return reply(404);
@@ -66,7 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const host = await client.lessonInstance.findUnique({ where: { id: access.host.id } });
     const latest = await client.task.findUnique({ where: { id: task.id } });
     if (!current || !host || host.teacherId !== teacherId || host.slotId !== member.slotId ||
-        host.templateId !== task.templateId || (host.live as LiveState | null)?.hidden?.includes(taskId) ||
+        host.templateId !== task.templateId || (!action.homework && (host.live as LiveState | null)?.hidden?.includes(taskId)) ||
         !isDeepStrictEqual(task, latest)) return null;
     const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
     const generation = readWritingWork(current.live).history?.[taskId]?.length ?? 0;
@@ -74,6 +76,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       revision: builderRevision(task.options) ?? null, assigned, generation: assigned ? generation : 0,
     })) return null;
     let row = await client.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: scope } });
+    if (action.homework) {
+      const listed = current.homework && classroomHomework(current.homework, current.live, current.templateId);
+      if (!listed || !assigned || (task.templateId !== current.templateId &&
+          !listed.taskIds.includes(taskId) && !listed.extraTaskIds.includes(taskId)) ||
+          !row || row.status === "REVIEWED" || row.teacherReview || !draftWriting(task, row.payload)) return null;
+    }
     if (!assigned && isEmptyPayload(row?.payload)) {
       row = await client.answer.findFirst({ where: {
         taskId, studentId, lessonInstanceId: { notIn: access.slot.map(m => m.id) },
