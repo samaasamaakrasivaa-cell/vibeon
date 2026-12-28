@@ -5,13 +5,13 @@
   "key": "STUDENT-CLASS-MENU",
   "owner": "student",
   "progress": {
-    "base_sha": "7031a2f3ed51b5083f9938e2dfbd53bbcf4e5cd7",
+    "base_sha": "ec2f6922cc0f398a110b3937d950232ae5056296",
     "branch": "codex/student/class-menu-grid",
-    "head_sha": "44bae10df3fd2befd62b8d0f4f83b9830535d75f",
-    "next": "Independent review by coordinator for menu and header including homework isolation. Check exact CI before merge.",
+    "head_sha": "3cc32cdda27d722175521fc311e7f9bc5f9842a7",
+    "next": "Independent review of #689 with #687 integrated and homework toolbar fix. Verify exact CI before merge.",
     "pr": 689,
     "stage": "review",
-    "test_run": 52388336580
+    "test_run": 52389065928
   },
   "release": null,
   "source": "direct",
