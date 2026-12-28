@@ -409,13 +409,18 @@ async function StudentRoadmap({ studentId, teacherId, tz, lang }: {
 }) {
   const { checkpointFocusSince, ...data } = await editorData(studentId, teacherId, tz, lang);
   const focus = await lessonCheckpointFocus(studentId, teacherId, new Date(checkpointFocusSince));
-  const oralFocus = focus.length > 0 && <div className="flex flex-col gap-2 mt-4">
+  // Keep private review suggestions separate from observation links and AI inputs.
+  const review = data.reviewTopics.filter(x => Date.parse(x.last) >= checkpointFocusSince).slice(0, 5);
+  const oralFocus = (focus.length > 0 || review.length > 0) && <div className="flex flex-col gap-2 mt-4">
     <h3 className="m-0">{lang === "ru" ? "Что проверить устно на следующем срезе" : "What to check aloud at the next checkpoint"}</h3>
-    <ul className="m-0 pl-5">{focus.map(({ focus: code, lessonId }) => <li key={lessonId} className="mt-1">
+    {review.length > 0 && <p className="m-0" data-checkpoint-review="" style={{ overflowWrap: "anywhere" }}>
+      {lang === "ru" ? "Повторить по отметкам преподавателя" : "Review teacher-marked difficulties"} · {review.map(x => x.name).join(" · ")}
+    </p>}
+    {focus.length > 0 && <ul className="m-0 pl-5">{focus.map(({ focus: code, lessonId }) => <li key={lessonId} className="mt-1">
       <Link href={`/teacher/lesson-analysis/${lessonId}`} className="alink">{code ? focusDetails(code).label[lang] :
         lang === "ru" ? "Открыть наблюдение к уроку" : "Open lesson observation"}</Link>
       {code && <p className="small muted m-0">{focusDetails(code).prompt[lang]}</p>}
-    </li>)}</ul>
+    </li>)}</ul>}
   </div>;
   return <RoadmapEditor d={data} oralFocus={oralFocus} />;
 }

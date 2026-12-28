@@ -1230,7 +1230,7 @@
   background: light-dark(#f5f7fc, var(--surface2)); border: 0; border-radius: 15px;
 }
 .top .courseHeading :global(.cls-crumb b) {
-  max-width: 16em; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  max-width: min(100%, 21em); text-wrap: balance; white-space: normal; overflow: visible; overflow-wrap: anywhere;
   line-height: 1.15; letter-spacing: -.02em; font-size: clamp(17px, 1.5vw, 20px);
 }
 .courseRow { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; }
