@@ -1,10 +1,15 @@
 {
   "claim_id": "7f6931c6a2604d4e86636974e5047f5e",
   "handoff": null,
-  "issue": null,
+  "issue": 682,
   "key": "STUDENT-DEMO-PAIR-DESIGN",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "76f045e9b6145e173b7f9c5240441b6b98f59c61",
+    "branch": "codex/student/demo-pair-design",
+    "next": "Изолированный прототип и план приёмки без подключения production",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
