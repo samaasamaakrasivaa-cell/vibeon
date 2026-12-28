@@ -632,6 +632,10 @@
 }
 
 .main :global(.tk-compact-toolbar .tk-toolbar) {
+  /* The numbered heading is positioned in both tabs. Keep its floating
+     controls clickable across the entire toolbar, including homework. */
+  position: relative;
+  z-index: 1;
   float: inline-end;
   max-inline-size: 100%;
   margin-inline-start: 10px;
@@ -677,8 +681,6 @@
 }
 
 .lessonTask :global(.tk-compact-toolbar .tk-toolbar) {
-  position: relative;
-  z-index: 1;
   max-inline-size: min(100%, max(142px, 42%));
 }
 
@@ -1143,6 +1145,10 @@
 
   .studentHomeworkSummary {
     padding-block-start: 44px;
+  }
+
+  :global(.as-student) .homeworkGrid:has([data-homework-reward-phone]) {
+    padding-block-start: 46px;
   }
 
   :global(.as-student) .homeworkGrid .stickyNotes {

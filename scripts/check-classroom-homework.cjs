@@ -510,6 +510,9 @@ async function run(test) {
         assert(!/Goal539|Question539|NOTPUBLIC539|lessonDiscussionV1|private\/class-recordings/.test(await res.text()));
       };
       await noLeak("/class/" + lb + "?tab=homework");
+      // #665: a scheduled future meeting alone does not grant access.
+      assert.equal((await b.request.get("/class/" + nb)).status(), 404);
+      await db.materialAccess.create({ data: { studentId: B.id, templateId: nextId, source: "manual" } });
       await open(b, nb, "lesson");
       await open(t, na, "lesson");
       const initial = await t.evaluate(() => [window.scrollY, document.querySelector("main").scrollTop]);
