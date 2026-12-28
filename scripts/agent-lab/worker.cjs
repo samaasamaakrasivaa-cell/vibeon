@@ -20,6 +20,7 @@ const secret = () => randomBytes(24).toString("hex");
 const out = text => process.stdout.write(text + "\n");
 let phase = "isolation";
 let db, app, browser, gateway;
+const image = process.env.LAB_IMAGE === "1";
 let denied = 0;
 const deadline = Date.now() + 600000;
 setTimeout(() => process.exit(1), 600000).unref();
@@ -81,12 +82,25 @@ async function serve(req, res) {
 }
 
 async function startServer() {
-  app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3000"],
+  if (image) {
+    assert.equal(slot, "run");
+    out("SEEDED");
+    assert.equal((await input.next()).value, "app");
+    const [roles] = await db.$queryRaw`SELECT current_user::text AS driver,
+      NOT EXISTS (SELECT FROM pg_roles WHERE rolname IN ('fixture','lab_app') AND
+        (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) AS limited,
+      NOT has_schema_privilege('lab_app','public','CREATE')
+      AND NOT has_database_privilege('lab_app',current_database(),'CREATE')
+      AND NOT has_table_privilege('lab_app','public._prisma_migrations','SELECT')
+      AND NOT has_table_privilege('lab_app','public."Student"','TRUNCATE')
+      AND NOT pg_has_role('lab_app','fixture','MEMBER') AS isolated`;
+    assert.deepEqual(roles, { driver: "fixture", limited: true, isolated: true });
+  } else app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3000"],
     { stdio: "ignore" });
   gateway = http.createServer((req, res) => serve(req, res).catch(() => res.destroy()));
   await new Promise(resolve => gateway.listen(3100, "127.0.0.1", resolve));
   for (let i = 0; i < 90; i++) {
-    assert.equal(app.exitCode, null);
+    if (!image) assert.equal(app.exitCode, null);
     const health = await fetch(base + "/api/health", { signal: AbortSignal.timeout(2500) })
       .then(r => r.json()).catch(() => null);
     if (health?.ok && health.db === "up" && health.version === process.env.APP_VERSION) return;
@@ -175,7 +189,7 @@ async function main() {
   assert(["A", "B", "reset", "run"].includes(slot));
   const key = (await input.next()).value;
   assert.match(key, /^[0-9a-f]{64}$/);
-  process.env.DATABASE_URL = "postgresql://postgres:" + key + "@127.0.0.1:5432/agent_test";
+  process.env.DATABASE_URL = "postgresql://" + (image ? "fixture" : "postgres") + ":" + key + "@127.0.0.1:5432/agent_test";
   phase = "migrate";
   execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"],
     { timeout: 90000, stdio: "ignore" });
@@ -214,19 +228,36 @@ async function main() {
   assert.match(download.headers()["cache-control"], /no-store/);
   // Deliberately identical user ID and storage path in all concurrent labs.
   const path = process.env.UPLOAD_DIR + "/sentinel";
-  fs.writeFileSync(path, marker, { flag: "wx" });
-  await db.upload.create({ data: {
-    ownerId: teacherId, path: "sentinel", name: "same.png", mime: "image/png", size: marker.length,
-  } });
-  assert.deepEqual(await (await student.request.get("/api/files/sentinel")).body(), marker);
+  let checkMarker;
+  if (image) {
+    // A separate, unmodified application container owns the upload tmpfs.
+    const bytes = Buffer.concat([pixel, marker]);
+    const response = await teacher.request.post("/api/upload", {
+      multipart: { file: { ...multipart.file, buffer: bytes } },
+    });
+    assert.equal(response.status(), 200);
+    const saved = (await response.json()).url;
+    assert.match(saved, /^\/api\/files\//);
+    checkMarker = async () => assert.deepEqual(await (await student.request.get(saved)).body(), bytes);
+  } else {
+    fs.writeFileSync(path, marker, { flag: "wx" });
+    await db.upload.create({ data: {
+      ownerId: teacherId, path: "sentinel", name: "same.png", mime: "image/png", size: marker.length,
+    } });
+    checkMarker = async () => {
+      assert.deepEqual(fs.readFileSync(path), marker);
+      assert.deepEqual(await (await student.request.get("/api/files/sentinel")).body(), marker);
+    };
+  }
+  await checkMarker();
   phase = "scenario";
-  await require("/lab/scenario.cjs")({ teacher, student, lessonId, taskId });
+  const scenario = require("/lab/scenario.cjs");
+  await scenario({ teacher, student, lessonId, taskId });
   out("READY");
   assert.equal((await input.next()).value, "finish");
   phase = "preserve";
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: userId } })).name, "STUDENT " + slot);
-  assert.deepEqual(fs.readFileSync(path), marker);
-  assert.deepEqual(await (await student.request.get("/api/files/sentinel")).body(), marker);
+  await checkMarker();
   if (history) {
     assert.deepEqual(await db.answer.findUniqueOrThrow({ where: { id: history.id } }), history);
     const current = await db.answer.findUniqueOrThrow({ where: { id: draft.id } });
@@ -263,7 +294,7 @@ async function main() {
   assert.equal((await student.request.post("/api/upload", { multipart })).status(), 401);
   phase = "cleanup";
   isolated();
-  if (slot !== "run") {
+  if (image || scenario.noEgress || slot !== "run") {
     assert.equal(denied, 0);
     assert.equal(await db.delivery.count(), 0);
   }
@@ -273,10 +304,12 @@ async function main() {
   await browser.close();
   await db.$disconnect();
   gateway.close();
-  app.kill();
+  app?.kill();
   out("PASS revoked expired attachments preserved external=0");
 }
-main().then(() => process.exit(0)).catch(() => {
-  out("FAIL " + phase);
+main().then(() => process.exit(0)).catch(error => {
+  // Only a bounded source location, never a URL, error text or stack trace.
+  const line = phase === "scenario" && /\/lab\/scenario[.]cjs:([0-9]{1,4}):/.exec(error?.stack || "");
+  out("FAIL " + phase + (line ? ":" + line[1] : ""));
   process.exit(1);
 });

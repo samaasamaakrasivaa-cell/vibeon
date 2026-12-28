@@ -134,6 +134,9 @@ jobs:
           persist-credentials: false
       - name: Check release failure and recovery contracts
         run: |
+          python3 -B scripts/agent-lab/test_acceptance.py
+          python3 -B scripts/agent-lab/test_image_lab.py
+          python3 -B scripts/agent-lab/test_guard.py
           python3 scripts/test-release-apply.py
           python3 scripts/test-delivery-plan.py
           python3 scripts/test-release-capacity.py
@@ -148,7 +151,7 @@ jobs:
   docker:
     needs: [build, delivery]
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 85
     concurrency:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'server' || format('image-{0}', github.run_id) }}
       cancel-in-progress: false
@@ -185,6 +188,8 @@ jobs:
           DELIVERY_IMAGE=$(docker image inspect --format '{{.Id}}' "vibeon-release:$GITHUB_SHA")
           python3 scripts/run-delivery.py --measure-image "$DELIVERY_IMAGE"
       - name: Publish the verified main revision
+        id: publish
+        timeout-minutes: 65
         if: >-
           github.repository == 'samaasamaakrasivaa-cell/vibeon' &&
           github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -194,3 +199,28 @@ jobs:
         run: |
           DELIVERY_IMAGE=$(docker image inspect --format '{{.Id}}' "vibeon-release:$GITHUB_SHA")
           python3 scripts/run-delivery.py --candidate-image "$DELIVERY_IMAGE"
+      - name: Check the released image in disposable labs
+        id: acceptance
+        if: >-
+          success() && steps.publish.outcome == 'success' &&
+          steps.publish.outputs.receipt != '' &&
+          github.repository == 'samaasamaakrasivaa-cell/vibeon' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          RECEIPT: ${{ steps.publish.outputs.receipt }}
+        run: |
+          set -euo pipefail
+          echo '### Released image acceptance (isolated, no site traffic)' >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"Revision \(.sha) · Docker \(.image) · Run \(.run)"' <<< "$RECEIPT" >> "$GITHUB_STEP_SUMMARY"
+          for mode in pair demo finance; do
+            python3 -B scripts/agent-lab/image_lab.py "$mode" --released <<< "$RECEIPT"
+            echo "- $mode passed, cleanup verified" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Flag acceptance failure separately from successful publication
+        if: always() && steps.acceptance.outcome == 'failure'
+        continue-on-error: true
+        run: |
+          echo '::error title=Released image acceptance failed::Release completed. Isolated acceptance failed or timed out. No automatic rollback.'
+          echo '### Release completed. Isolated image acceptance FAILED. No automatic rollback.' >> "$GITHUB_STEP_SUMMARY"
