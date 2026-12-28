@@ -402,5 +402,47 @@ class ReleaseTest(unittest.TestCase):
                 self.release.qualify_proxy()
 
 
+
+class Materials665(unittest.TestCase):
+    def test_only_exact_source_target_and_reviewed_sql(self):
+        m = release_apply
+        root = script.parents[1] / "prisma"
+        previous = {p.parent.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in (root / "migrations").glob("*/migration.sql") if p.parent.name < m.MATERIALS_NAME}
+        raw = (root / "migrations" / m.MATERIALS_NAME / "migration.sql").read_bytes()
+        source = "69480c04e79ae162ec3d453337ab724212399cf1"
+        item = m.Release(SHA, CANDIDATE, source, FALLBACK, CONFIG, FALLBACK)
+        item.current_image, item.app_id, item.migrations = FALLBACK, "app", previous
+        images = {FALLBACK: ("abab677540676b1cc8634494720c7507500101677ef4b1e734cbb7dd66fa8a4e", previous),
+                  CANDIDATE: ("447b056b706ad76270d2ee1817dac9158ce727409af933018c1a74f2e6672c7a",
+                              {**previous, m.MATERIALS_NAME: m.MATERIALS_DIGEST})}
+        with patch.object(m, "command", return_value=raw), patch.object(item, "verify"):
+            item.check_materials_images(images)
+            for wrong in ({**images, CANDIDATE: (CONFIG, images[CANDIDATE][1])},
+                          {**images, CANDIDATE: (images[CANDIDATE][0], previous)},
+                          {**images, FALLBACK: images[CANDIDATE]}):
+                with self.assertRaises(m.ReleaseError):
+                    item.check_materials_images(wrong)
+            item.rollback_sha = SHA
+            with self.assertRaises(m.ReleaseError):
+                item.check_materials_images(images)
+        for changed, history in ((raw + b" ", previous), (raw, MIGRATIONS)):
+            with self.assertRaises(m.ReleaseError):
+                m.materials_transaction(changed, history)
+        with self.assertRaisesRegex(m.ReleaseError, "materials_backup_required"):
+            item.commit_materials()
+
+    def test_failed_rehearsal_never_commits_or_rotates(self):
+        with tempfile.TemporaryDirectory() as d:
+            item = FakeRelease(Path(d))
+            item.materials = item.daily_policy = True
+            item.fail = "restore"
+            with patch.object(release_apply.Release, "verified_running_release"), \
+                    patch.object(item, "commit_materials") as commit, patch.object(item, "retention_report") as rotate:
+                self.assertEqual(item.apply()["status"], "unchanged")
+                self.assertIn("restore_rehearsal", item.events)
+                commit.assert_not_called()
+                rotate.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
