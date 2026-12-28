@@ -64,7 +64,7 @@ function LessonSum({ s, studentId }: { s: SummaryView; studentId: string }) {
   );
 }
 
-export function Dossier({ studentId, topics, summaries, words, threshold, noSummary }: { studentId: string; topics: DossierTopic[]; summaries: SummaryView[]; words: string[]; threshold: number; noSummary: { id: string; date: string; title: string }[] }) {
+export function Dossier({ studentId, topics, summaries, words, threshold, noSummary, reviewTopics = [] }: { reviewTopics?: import("@/lib/lessons/difficulty-review").ReviewTopic[]; studentId: string; topics: DossierTopic[]; summaries: SummaryView[]; words: string[]; threshold: number; noSummary: { id: string; date: string; title: string }[] }) {
   const { t, lang } = useT();
   const { run, pending } = useRun();
   const [thr, setThr] = useState(String(threshold));
@@ -80,6 +80,15 @@ export function Dossier({ studentId, topics, summaries, words, threshold, noSumm
         {Number(thr) !== threshold && <button className="btn plain sm" disabled={pending} onClick={() => run(() => setThreshold(studentId, Number(thr) || 75))}>{t("common.save")}</button>}
         <span className="muted">{t("ds.legend", { a: threshold })}</span>
       </div>
+      {reviewTopics.length > 0 && <div data-review-topics="">
+        <b>{lang === "ru" ? "Повторить в первую очередь" : "Review first"}</b>
+        <p className="small muted m-0">{lang === "ru" ? "Отметки о затруднениях не снижают результат." : "Difficulty marks do not lower the score."}</p>
+        {reviewTopics.map(x => <div key={x.key} className="flex flex-wrap items-center gap-2 mt-2 small">
+          <strong style={{ overflowWrap: "anywhere" }}>{x.name}</strong>
+          <span className="pill orange">{lang === "ru" ? "Затруднений" : "Difficulties"} · {x.count}</span>
+          <span className="muted">{lang === "ru" ? "Последний случай" : "Last marked"} · {new Date(x.last).toLocaleDateString(loc)}</span>
+        </div>)}
+      </div>}
       {topics.length ? (
         <div className="dtopics">
           {topics.map((x) => (

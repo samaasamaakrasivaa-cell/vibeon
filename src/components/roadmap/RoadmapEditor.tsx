@@ -24,6 +24,7 @@ export type EditorData = {
   studentId: string; first: string; ini: string; level: string | null; age?: number | null; teenAvail?: boolean;
   courses: { id: string; title: string; units: number }[];
   pack?: TestPack | null; stats?: AccountStats; schedPerWeek?: number | null;
+  reviewTopics?: import("@/lib/lessons/difficulty-review").ReviewTopic[];
   dossier?: { threshold: number; topics: DossierTopic[]; summaries: SummaryView[]; words: string[] }; noSummary?: { id: string; date: string; title: string }[];
   checkpoints: CP[];
   sliceFormat: { count: number; skills: Skill[] };
@@ -231,7 +232,7 @@ export function RoadmapEditor({ d, oralFocus }: { d: EditorData; oralFocus?: Rea
     <div className="rmgrid">
       <div className="flex flex-col gap-4">
         {oralFocus && <section className="card">{oralFocus}</section>}
-        {d.dossier && (d.dossier.summaries.length > 0 || (d.noSummary?.length ?? 0) > 0) && <Dossier studentId={d.studentId} {...d.dossier} noSummary={d.noSummary ?? []} />}
+        {d.dossier && ((d.reviewTopics?.length ?? 0) > 0 || d.dossier.summaries.length > 0 || (d.noSummary?.length ?? 0) > 0) && <Dossier reviewTopics={d.reviewTopics} studentId={d.studentId} {...d.dossier} noSummary={d.noSummary ?? []} />}
         {d.stats && <InsightCard studentId={d.studentId} f={{ ...f, goal }} brief={brief} insight={r?.insight ?? null} hasPack={!!d.pack} />}
         <section className="card flex flex-col gap-4">
           <StepHead n={4} title={t("rm.data")} sub={t("rm2.dataSub")} />
