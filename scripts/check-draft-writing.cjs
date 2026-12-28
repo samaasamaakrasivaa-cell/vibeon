@@ -61,11 +61,27 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   await button(card(teacher, essay.id), "Проверить вручную").click();
   await button(card(teacher, essay.id), "Добавить пометку").waitFor();
   assert.equal((await answer(essay.id)).payload.hwDraft, true);
+  await card(teacher, essay.id).getByRole("link", { name: "Открыть проверку по критериям" }).waitFor();
+  const review = "/api/homework/" + lessonId;
+  const change = async data => {
+    const { version, answerKey } = await teacher.request.get(review).then(r => r.json());
+    return (await teacher.request.post(review, { data: { ...data, version, answerKey } })).status();
+  };
+  assert.equal(await change({ type: "accept", feedback: {} }), 422);
+  assert.equal(await change({ type: "comment", taskId: essay.id, comment: "Check the opening." }), 200);
+  assert.equal((await answer(essay.id)).payload.hwDraft, true);
+  assert.equal((await student.request.get(review).then(r => r.json())).tasks.find(x => x.id === essay.id).comment, "Check the opening.");
   await card(student, essay.id).locator("[data-hw-submit]").click();
   await card(student, essay.id).locator("[data-hw-submit]").waitFor({ state: "detached" });
   await teacher.reload();
   await card(teacher, essay.id).getByRole("link", { name: "Проверить", exact: true }).waitFor();
   assert.equal((await post(teacher, { type: "read", taskId: essay.id, values: { text: letter } })).status(), 409);
+  assert.equal(await change({ type: "accept", feedback: {} }), 200);
+  const approved = await answer(essay.id);
+  assert.equal(approved.status, "REVIEWED");
+  assert.equal(approved.payload.text, letter);
+  assert.equal((await post(teacher, { type: "read", taskId: essay.id, values: { text: letter } })).status(), 409);
+  assert.deepEqual((await answer(essay.id)).teacherReview, approved.teacherReview);
   await db.task.update({ where: { id: taskId }, data: { section: "archived:homework" } });
   assert.equal((await post(teacher, { type: "read", values })).status(), 404);
   assert.equal((await answer()).payload.hwDraft, true);

@@ -23,7 +23,7 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writingComplete, writtenExercise, writingPrompts, writingValues } from "@/lib/homework-writing";
+import { criteriaWriting, writingComplete, writtenExercise, writingPrompts, writingValues } from "@/lib/homework-writing";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, homeworkHistoryStatusText, homeworkHistoryTone, type HomeworkHistoryEntry } from "./HomeworkTimeline";
@@ -2188,7 +2188,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publication.report && <Ege38Published report={publication.report} />}
           </div>
         ) : null;
-        const publishedEssay = !!publishedWriting && (task.type === "essay" || task.type === "open");
+        const publishedEssay = !annotateDraft && !!publishedWriting && (task.type === "essay" || task.type === "open");
         const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
         const discussion = inHw && !d.preview && (!gTeacher || !!sid) ? {
           lessonId: writingLessonId, role: d.role, summaries: d.discussionByLesson?.[writingLessonId]?.summaries ?? {},
@@ -2241,7 +2241,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <DifficultyContext.Provider value={inHw || !teacher || d.preview ? null : difficulties.slot(task, sid)}>
           <TaskCard key={`${resetTick[task.id] ?? 0}:${builderRevision(task.options) ?? ""}`} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={inHw && writing && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
+            body={inHw && writing && !annotateDraft && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
               <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
@@ -2384,6 +2384,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
             (inHw ? annotateDraft : task.section === "lesson" && !hidden.has(task.id) && lessonWriting(task)) &&
             <LessonWriting key={sid} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
+          {annotateDraft && teacher && criteriaWriting(task) && writingComplete(writingValues(task, answer)) &&
+            <Link className="small mt-2 inline-block" prefetch={false}
+              href={`/homework/${writingLessonId}?${new URLSearchParams({ edit: task.id, historyFrom: d.homeworkHistoryFrom ?? d.id })}`}>
+              Открыть проверку по критериям
+            </Link>}
           {writing && !annotateDraft && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
             complete={(savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true) || (writing && writingComplete(writingValues(task, answer)))}

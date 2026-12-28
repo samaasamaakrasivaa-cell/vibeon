@@ -582,7 +582,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(undefined);
   }
 
-  const ready = work.tasks.filter((task) => !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values));
+  const ready = work.tasks.filter((task) => (!task.studentDraft || only === task.id) && !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values));
   const pending = work.tasks.length - ready.length;
   const actionable = ready.some((task) => task.state !== "accepted" || drafts[reviewKey(task)]);
   const discussion = { lessonId: work.id, role: teacher ? "teacher" as const : "student" as const, summaries: work.discussion.summaries };
@@ -947,7 +947,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const revise = confirm === "accept" ? 0 : selected.filter((task) => !draft(task).correct).length;
           return <p className={styles.muted}>Принять · {selected.length - revise}　На доработку · {revise}　Без изменений · {work.tasks.length - selected.length}</p>;
         })()}
-        <p id="homework-decision">{only ? `${confirm === "accept" ? "Принять" : "Вернуть на доработку"} только «${work.tasks.find((task) => task.id === only)?.title}»? Остальные упражнения сохранят свой статус.` : confirm === "accept" ? "Все заполненные письменные упражнения будут отмечены как верные. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
+        <p id="homework-decision">{only ? `${confirm === "accept" ? "Принять" : "Вернуть на доработку"} только «${work.tasks.find((task) => task.id === only)?.title}»? Остальные упражнения сохранят свой статус.` : confirm === "accept" ? "Сданные письменные упражнения будут отмечены как верные. Черновики останутся у ученика. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
         {missing.length > 0 && <p role="alert">Упражнения {missing.map((id) => work.tasks.findIndex((task) => task.id === id) + 1).join(", ")} без комментариев.</p>}
         <div className={styles.actions}>
           {missing.length > 0 && <button className="btn secondary" type="button" onClick={() => {

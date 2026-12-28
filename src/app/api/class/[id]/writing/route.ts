@@ -68,17 +68,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const host = await client.lessonInstance.findUnique({ where: { id: access.host.id } });
     const latest = await client.task.findUnique({ where: { id: task.id } });
     if (!current || !host || host.teacherId !== teacherId || host.slotId !== member.slotId ||
-        host.templateId !== task.templateId || (!action.homework && (host.live as LiveState | null)?.hidden?.includes(taskId)) ||
+        (!action.homework && (host.templateId !== task.templateId || (host.live as LiveState | null)?.hidden?.includes(taskId))) ||
         !isDeepStrictEqual(task, latest)) return null;
-    const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
+    const listed = classroomHomework(current.homework, current.live, current.templateId);
+    const assigned = isAssignedHomeworkTask(task, listed);
     const generation = readWritingWork(current.live).history?.[taskId]?.length ?? 0;
     if (!sameAnswerScope(action.answerScope, {
       revision: builderRevision(task.options) ?? null, assigned, generation: assigned ? generation : 0,
     })) return null;
     let row = await client.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: scope } });
     if (action.homework) {
-      const listed = current.homework && classroomHomework(current.homework, current.live, current.templateId);
-      if (!listed || !assigned || (task.templateId !== current.templateId &&
+      if (!current.homework || !assigned || (task.templateId !== current.templateId &&
           !listed.taskIds.includes(taskId) && !listed.extraTaskIds.includes(taskId)) ||
           !row || row.status === "REVIEWED" || row.teacherReview || !draftWriting(task, row.payload)) return null;
     }
