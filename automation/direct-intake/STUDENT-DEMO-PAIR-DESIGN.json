@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "5d2f472a09d38a395dfb6eb1823876d92a4aa0c7",
     "branch": "codex/student/demo-pair-design",
-    "head_sha": "c9d342b3418be34c6b203cc9d34c658acfa310e4",
-    "next": "Независимая сверка передачи released, изолированной приёмки и отдельных итогов CD и тестов перед решением о слиянии",
+    "head_sha": "56cc7f4ea1bf96d396bda74b63bf3c84868d7861",
+    "next": "Проверить Docker и независимую сверку происхождения выпущенного образа и отказов приёмки",
     "pr": 683,
     "stage": "review",
-    "test_run": 52265435431
+    "test_run": 52266743265
   },
   "release": null,
   "source": "direct",
