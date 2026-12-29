@@ -3,14 +3,14 @@ import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { TYPES, type TaskType } from "../tasks/catalog";
 import { classroomHomework, homeworkTaskIds } from "./homework-template";
-import { canRecoverLessonAnswer, publicLearnerAnswer } from "./lesson-answers";
+import { canRecoverLessonAnswer } from "./lesson-answers";
 
 // Следующее занятие продолжает тот же урок (урок закреплён за учеником), а ответы хранятся по занятию.
 // Чтобы работа с прошлого занятия не пропадала, по заданиям раздела «Урок» берём последние ответы этого ученика
 // с прошлых занятий того же урока. Пока в текущем занятии ответа нет — показываем их; первое изменение копирует их сюда.
 // Домашка — своя у каждого занятия: её не переносим.
 
-type Base = { taskId: string; payload: Prisma.JsonValue; status: string; teacherReview: Prisma.JsonValue | null; lessonInstanceId: string; startsAt: Date };
+type Base = { taskId: string; payload: Prisma.JsonValue; status: string; shownToStudent: boolean; teacherReview: Prisma.JsonValue | null; lessonInstanceId: string; startsAt: Date };
 
 const nonEmpty = (p: Prisma.JsonValue) => !!p && typeof p === "object" && !Array.isArray(p) && Object.keys(p).length > 0;
 
@@ -29,7 +29,7 @@ export async function carriedAnswers(o: { lessonIds: string[]; teacherId: string
       task: { templateId: o.templateId, section: "lesson" },
       ...(o.taskIds ? { taskId: { in: o.taskIds } } : {}),
     },
-    select: { taskId: true, payload: true, status: true, teacherReview: true, lessonInstanceId: true, lessonInstance: { select: { startsAt: true, templateId: true } } },
+    select: { taskId: true, payload: true, status: true, teacherReview: true, shownToStudent: true, lessonInstanceId: true, lessonInstance: { select: { startsAt: true, templateId: true } } },
     orderBy: [{ lessonInstance: { startsAt: "desc" } }, { lessonInstanceId: "desc" }],
     take: 2000,
   });
@@ -61,9 +61,9 @@ export async function carriedAnswers(o: { lessonIds: string[]; teacherId: string
     if (out.has(r.taskId) || !nonEmpty(r.payload)) continue;
     const historical = r.lessonInstance.templateId !== o.templateId;
     if (historical && (!issued.get(r.lessonInstanceId)?.has(r.taskId) || !ordinary.has(r.taskId))) continue;
-    // Preserve the original row, grading and private correction drafts in their source meeting.
-    const payload = historical ? publicLearnerAnswer(r.payload as Record<string, unknown>) as Prisma.JsonObject : r.payload;
-    out.set(r.taskId, { taskId: r.taskId, payload, status: r.status, teacherReview: historical ? null : r.teacherReview,
+    // Server-only source. Keep visibility attached to the original review, including after a repin.
+    out.set(r.taskId, { taskId: r.taskId, payload: r.payload, status: r.status,
+      teacherReview: r.teacherReview, shownToStudent: r.shownToStudent,
       lessonInstanceId: r.lessonInstanceId, startsAt: r.lessonInstance.startsAt });
   }
   return out;

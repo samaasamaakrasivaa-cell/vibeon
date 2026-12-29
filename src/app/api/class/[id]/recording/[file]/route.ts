@@ -76,7 +76,7 @@ export async function POST(req: NextRequest, { params }: Route) {
         if (assigned && previous?.status === "REVIEWED" && typeof earlier.recording === "string") {
           const recordings = (work.previousRecordings ??= {})[taskId] ??= [];
           recordings.push({ at: new Date().toISOString(), recording: earlier.recording, review: previous.teacherReview,
-            comment: (previous.teacherReview as { comment?: string } | null)?.comment ?? undefined });
+            comment: previous.shownToStudent ? (previous.teacherReview as { comment?: string } | null)?.comment : undefined });
           work.version++;
           await tx.lessonInstance.update({ where: { id: lesson.id }, data: {
             live: JSON.parse(JSON.stringify({ ...(current.live as object), [writingLiveKey]: work })),

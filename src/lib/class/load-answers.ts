@@ -24,9 +24,9 @@ export async function loadClassAnswers(
         const row = {
           ...(current ?? {
             id: `carry-${taskId}`, lessonInstanceId: id, taskId, studentId, lessonMs: 0, hwMs: 0,
-            aiDraft: null, shownToStudent: false, createdAt: carried.startsAt, updatedAt: carried.startsAt,
+            aiDraft: null, createdAt: carried.startsAt, updatedAt: carried.startsAt,
           }),
-          payload: carried.payload, status: carried.status, teacherReview: carried.teacherReview,
+          payload: carried.payload, status: carried.status, teacherReview: carried.teacherReview, shownToStudent: carried.shownToStudent,
         } as (typeof rows)[number];
         if (current) allRows[index] = row;
         else allRows.push(row);

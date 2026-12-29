@@ -108,9 +108,12 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     for (const page of [t, s]) {
       await open(page, next.id, "lesson");
       await expectAnswers(page);
+      await page.locator("#task-" + partial.id + ".tk-donebg").waitFor();
+      assert.equal(await card(page, partial).locator(".tk-tf button[aria-pressed=true]").count(), 1);
       assert.equal(await card(page, copy).locator(".tk-tf button[aria-pressed=true]").count(), 0);
       await page.reload();
       await expectAnswers(page);
+      await page.locator("#task-" + partial.id + ".tk-donebg").waitFor();
     }
     const endpoint = "/api/class/" + next.id + "/answers?templateId=" + templateId;
     assert.equal((await (await t.request.get(endpoint)).json())[studentId][tf.id].ans[0], "T");
@@ -118,7 +121,7 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     // Older deployments stored assignments per pin in live.hwByTemplate.
     const previous = await db.lessonInstance.findUniqueOrThrow({ where: { id: lessonId }, include: { homework: true } });
     await db.lessonInstance.update({ where: { id: lessonId }, data: {
-      live: { ...previous.live, hwHistoryRestored: false, hwByTemplate: { [templateId]: { extraTaskIds: [tf.id, gap.id] } } },
+      live: { ...previous.live, hwHistoryRestored: false, hwByTemplate: { [templateId]: { extraTaskIds: [tf.id, gap.id, partial.id] } } },
       homework: { update: { extraTaskIds: [] } },
     } });
     for (const page of [t, s]) {
@@ -126,11 +129,16 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
       await expectAnswers(page);
     }
     // A new assignment cannot be satisfied by a carried answer.
-    await card(t, tf).getByTitle("Отправить в домашку").click();
-    await card(t, tf).locator("button.bd-on").waitFor();
+    for (const task of [tf, partial]) {
+      await card(t, task).getByTitle("Отправить в домашку").click();
+      await card(t, task).locator("button.bd-on").waitFor();
+    }
     for (const page of [t, s]) {
       await open(page, next.id, "homework");
       assert.equal(await selected(page).count(), 0);
+      await card(page, partial).waitFor();
+      assert.equal(await card(page, partial).locator(".tk-tf button[aria-pressed=true]").count(), 0);
+      assert.equal(await page.locator("#task-" + partial.id + ".tk-donebg").count(), 0);
     }
     await card(s, tf).locator(".tk-tf button").nth(1).click();
     await selected(t).waitFor();

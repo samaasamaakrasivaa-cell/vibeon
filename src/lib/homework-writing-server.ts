@@ -168,7 +168,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
           const report = currentSpeaking4Publication(work, task, current, slot);
           return report ? [[slot, report] as const] : [];
         })) : undefined;
-      const legacy = current?.teacherReview as { ok?: boolean; comment?: string } | null | undefined;
+      const legacy = (teacher || current?.shownToStudent ? current?.teacherReview : undefined) as { ok?: boolean; comment?: string } | null | undefined;
       return {
         id: task.id, type: task.type, title: task.title, ege38, ege38Slots, prompts: writingPrompts(task), values,
         speaking4Published: task.type === "essay" ? currentSpeaking4Publication(work, task, current) : undefined,
@@ -328,7 +328,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           } else {
             if (!writingComplete(command.values)) return { status: 422 } as const;
             const oldAnswer = answerById.get(task.id);
-            const legacyComment = (oldAnswer?.teacherReview as { comment?: string } | null)?.comment;
+            const legacyComment = oldAnswer?.shownToStudent ? (oldAnswer.teacherReview as { comment?: string } | null)?.comment : undefined;
             const discussions = work.discussions ??= {};
             for (const { key } of writingPrompts(task)) archiveDiscussionNote(discussions, task.id, key, priorDiscussionNote(oldAnswer?.payload, key));
             archiveDiscussionNote(discussions, task.id, exerciseDiscussion, saved.comment);

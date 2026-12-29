@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
+import { publish } from "@/lib/live/bus";
 import { db } from "@/lib/db";
 import { classAccess, type LiveState } from "@/lib/live/access";
 import { rateLimit } from "@/lib/rate-limit";
@@ -98,7 +99,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return { values, version, fields, source };
   };
   if (action.type === "publish") {
-    return db.$transaction(async tx => {
+    const result = await db.$transaction(async tx => {
       // Same lock order as class input. Concurrent edits and other teacher tabs must not overwrite this review.
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${member.id}, ${access.host.id}) ORDER BY id FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${task.id} FOR SHARE`;
@@ -113,6 +114,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await tx.aiReview.create({ data: { ...where, input: { source }, draft: {}, model: "teacher", final: action.fields, approvedAt: new Date() } });
       return reply(200);
     });
+    // Notify after commit. Only the authorized read endpoint returns the annotations.
+    if (result.ok) publish("class:" + access.host.id, "writingPublished", { sid: studentId, taskId });
+    return result;
   }
   const saved = await snapshot(db);
   if (!saved) return reply(409);
