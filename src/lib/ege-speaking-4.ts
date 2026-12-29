@@ -43,7 +43,7 @@ export const speaking4Confirmation = z.object({
   binding: z.string().uuid(), sourceId: egeSourceId, sourceRevision: revision, condition: speaking4Condition,
 });
 export type Speaking4Confirmation = z.infer<typeof speaking4Confirmation>;
-const base = z.object({ taskId: id, batchId: id.optional(), sourceId: egeSourceId });
+const base = z.object({ taskId: id, slot: id.optional(), batchId: id.optional(), sourceId: egeSourceId });
 export const suggestionFacts = speaking4Condition.pick({ topic: true, plan: true, photos: true });
 export const comparisonHintLimit = 300;
 export const suggestionCommand = base.extend({
@@ -60,7 +60,7 @@ export const speaking4Command = z.discriminatedUnion("action", [
 export type Speaking4State = {
   cards?: SourceCard[];
   sources: { id: string; title: string }[];
-  recommended?: string;
+  linked?: string; recommended?: string;
   confirmed?: Speaking4Confirmation;
   previousBinding?: string;
 };

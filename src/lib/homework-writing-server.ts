@@ -92,10 +92,10 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
 }
 
 export async function writingEgeConditionScope(client: Prisma.TransactionClient,
-  data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, taskId: string) {
+  data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, taskId: string, slot?: string) {
   const essay = data.tasks.find((task) => task.id === taskId && criteriaWriting(task));
   return essay && data.lesson.teacherId
-    ? egeConditionScope(client, data.lesson.teacherId, essay, data.homework, data.batch?.taskIds) : null;
+    ? egeConditionScope(client, data.lesson.teacherId, essay, data.homework, data.batch?.taskIds, false, slot) : null;
 }
 
 export function writingSourceKey(source: WritingValues) {
@@ -133,7 +133,7 @@ export function savedHomeworkDone(data: NonNullable<Awaited<ReturnType<typeof lo
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
   const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey, batch } = data;
   return {
-    id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
+    ege37Enabled: process.env.EGE_WRITING_37 === "1", id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
     outstanding: data.assigned.filter((task) => priorityState(lesson.live,task.id,work.history?.[task.id]?.length??0).priority==="essential" && (savedHomeworkDone(data, task) === false ||
       work.exercises[task.id]?.state === "returned")).map(({ id }) => id),
@@ -252,7 +252,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         } else {
           const draft = existing?.draft;
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
-          if (draft.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
+          if (draft.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id, slot),
               draft.conditionBinding, draft.condition)) return { status: 409 } as const;
           const matched = command.decision?.matchedWords;
           if (matched && (matched > draft.words || (exceedsSourceLimit(draft.words,matched) && command.marks.k1 !== 0))) return { status: 422 } as const;
@@ -486,7 +486,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     const saved = data.work.ege38ByTask?.[storeKey];
     const source = ege38Source(data.work, task, answer, slot);
     if (!saved || !source || source !== saved.source || !answer) return { status: 409 } as const;
-    if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
+    if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id, slot),
         command.conditionBinding, command.condition)) return { status: 409 } as const;
     const text = writingValues(task, answer.payload)[slot];
     if (text.length > 16_000) return { status: 413 } as const;
@@ -515,7 +515,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
       const saved = slot ? data.work.ege38ByTask?.[criteriaStoreKey(task, slot)] : undefined;
       if (!task || !slot || !saved || saved.pending?.id !== id || saved.source !== claim.source ||
           ege38Source(data.work, task, data.answerById.get(task.id), slot) !== claim.source) return false;
-      if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
+      if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id, slot),
           command.conditionBinding, command.condition)) return false;
       saved.draft = { ...result, id, repeats:command.repeats, condition: command.condition, conditionBinding: command.conditionBinding, method: ege38AssessmentMethod };
       delete saved.pending;

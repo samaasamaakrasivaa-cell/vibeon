@@ -10,6 +10,7 @@ import { Speaking4Condition } from "../ai/Speaking4Condition";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
 import { HomeworkArrowReview } from "./HomeworkArrowReview";
+import { Ege37Review } from "./Ege37Review";
 import { Ege38Published, Ege38Review } from "./Ege38Review";
 import { Speaking4Published } from "./Speaking4Published";
 import { HomeworkReminder } from "./HomeworkReminder";
@@ -743,6 +744,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
               const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
               return <>
+                {work.ege37Enabled && (editing || !teacher) && originalSlot && <Ege37Review key={slotReview?.attemptKey ?? originalSlot} endpoint={endpoint} taskId={task.id} slot={key} teacher={teacher} field={languageSlot} original={originalSlot} batchId={batchId} />}
                 {editing && slotReview && <div className={styles.reviewStages}>
                   {slotMatches ? <div className={styles.reviewStage}>
                     <div className={styles.actions}>
@@ -791,7 +793,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 </div>}
                 {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
                   mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
-                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} slot={key} attemptKey={slotReview.attemptKey}
                   originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
                   languageReady={slotReady} busy={busy}
                   assess={async (condition, conditionBinding, repeats) => {
@@ -818,6 +820,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             })()}
           </div>;
         })}
+        {work.ege37Enabled && (editing || !teacher) && task.type === "essay" && originalText && <Ege37Review key={ege38?.attemptKey ?? originalText} endpoint={endpoint} taskId={task.id} slot="text" teacher={teacher} field={languageField} original={originalText} batchId={batchId} />}
         {editing && ege38 && <div className={styles.reviewStages}>
           {languageMatchesOriginal ? <div className={styles.reviewStage}>
             <div className={styles.actions}>

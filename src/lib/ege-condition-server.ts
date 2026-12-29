@@ -12,7 +12,7 @@ import {
 } from "./ege-condition";
 import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "./ege-writing-38";
 import { normalizeWriting38Prompt } from "./ege-prompt-structure";
-import { parseSourceId, type SourceCard } from "./ege-source";
+import { lessonSourceId, parseSourceId, type SourceCard } from "./ege-source";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
 import { assignedHomeworkTasks } from "./tasks/homework-selection";
 import { numbered, type TaskOptions } from "./tasks/catalog";
@@ -21,7 +21,7 @@ import { imageAnswerOn } from "./tasks/image-answer";
 const writingConditionTask = (task: { type: string; options?: unknown }) => task.type === "essay" || imageAnswerOn(task);
 
 type Material = Pick<Task, "id" | "type" | "templateId" | "title" | "content" | "options" | "order" | "section" | "hidden" | "rubricId">;
-export type Scope = { speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
+export type Scope = { letter?: boolean; linkedSlide?: number; speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
   sectionTitles?: Map<string, string>; numbers?: Map<string, number>; positions?: Map<string, number> };
 type ClassHomework = ReturnType<typeof classroomHomework>;
 const allowedTypes = new Set(["text", "info", "note", "image"]);
@@ -44,7 +44,7 @@ function visible(source: Material) {
 const sectionKey = (task: Material) => originalMaterialSection(task.section) === "homework" ? "homework" : `${originalMaterialSection(task.section)}:${task.rubricId ?? ""}`;
 
 export async function egeConditionScope(client: Prisma.TransactionClient, teacherId: string, essay: Material,
-  homework: ClassHomework, batchIdOrder?: string[], speaking4 = false): Promise<Scope | null> {
+  homework: ClassHomework, batchIdOrder?: string[], speaking4 = false, slot?: string): Promise<Scope | null> {
   const template = await client.lessonTemplate.findFirst({
     where: { id: essay.templateId, unit: { course: { teacherId } } },
     select: { sections: true, tasks: { orderBy: [{ order: "asc" }, { id: "asc" }] } },
@@ -57,7 +57,13 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   // Previously confirmed exam conditions can reference a removed source card.
   // Retain that exact source and its original placement fingerprint, rather
   // than invalidating a historical review because the Builder archived it.
-  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}`;
+  const pictures = (currentEssay.options as TaskOptions | null)?.images;
+  const carousel = (process.env.EGE_LINKED_SOURCE === "1" || process.env.EGE_WRITING_37 === "1") && imageAnswerOn(currentEssay) && Array.isArray(pictures) && pictures.length > 1;
+  const linkedSlide = imageAnswerOn(currentEssay)
+    ? carousel ? slot && /^(0|[1-9]\d{0,3})$/.test(slot) ? Number(slot) : undefined : 0
+    : images(currentEssay).length === 1 ? 0 : undefined;
+  if (carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
+  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}` + (carousel && slot ? ":slide:" + slot : "");
   const previous = await client.aiCache.findUnique({ where: { key }, select: { value: true } });
   const saved = egeConditionConfirmation.safeParse(previous?.value);
   const priorSources = new Set(saved.success ? conditionTaskIds(essay.id, saved.data.sourceId) ?? [] : []);
@@ -100,12 +106,12 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   }));
   if (speaking4) {
     sources.unshift(currentEssay);
-    return { speaking4, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions,
+    return { linkedSlide, speaking4, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions,
       key,
       recommended: images(currentEssay).length || !recommended ? currentEssay.id : recommended };
   }
   if (images(currentEssay).length) sources.unshift(currentEssay);
-  return { teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions, key,
+  return { linkedSlide, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions, key,
     recommended: recommended ?? (images(currentEssay).length ? currentEssay.id : undefined) };
 }
 
@@ -259,13 +265,22 @@ export async function conditionCards(client: Prisma.TransactionClient, scope: Sc
   return sorted;
 }
 
+export function linkedSource(scope: Scope, cards: SourceCard[]) {
+  const slide = scope.linkedSlide;
+  const pictures = (scope.essay.options as TaskOptions | null)?.images;
+  if (slide === undefined || (Array.isArray(pictures) && pictures.some(p => !p?.src))) return;
+  if (cards.some(c => c.taskId === scope.essay.id && c.slide === slide && c.image))
+    return lessonSourceId([{ taskId: scope.essay.id, slide }]);
+}
+
 export async function egeConditionState(client: Prisma.TransactionClient, scope: Scope): Promise<EgeConditionState> {
   const current = await currentCondition(client, scope);
-  return { sources: scope.sources.map((source) => ({ id: source.id,
+  const cards = await conditionCards(client, scope, current.confirmed?.sourceId ?? current.previousSourceId);
+  return { linked: process.env.EGE_LINKED_SOURCE === "1" && !current.confirmed && !current.previousSourceId ? linkedSource(scope, cards) : undefined, sources: scope.sources.map((source) => ({ id: source.id,
     title: source.id === scope.essay.id ? "Вложение сочинения" : source.title || (source.type === "image" ? "Изображение" : "Текст задания"),
     section: source.section === "lesson" ? "lesson" : "homework", hasImages: images(source).length > 0,
   })), recommended: scope.recommended, ...current,
-    cards: await conditionCards(client, scope, current.confirmed?.sourceId ?? current.previousSourceId) };
+    cards };
 }
 
 const ocrBytesLimit = 10 * 1024 * 1024;
@@ -321,7 +336,7 @@ async function readSelectedSources(scope: Scope, details: SourceDetails & { part
     if (table !== null) tables.push(table || extractEgeConditionData(output.text, false));
   }
   const combined = parts.join("\n\n");
-  const text = scope.speaking4 ? combined : normalizeWriting38Prompt(combined);
+  const text = scope.speaking4 || scope.letter ? combined : normalizeWriting38Prompt(combined);
   const data = scope.speaking4 ? "" : mergeEgeConditionTables(tables);
   return { sourceRevision: details.sourceRevision, originalText, originalImages, text, data,
     ...(scope.speaking4 ? {} : { variant: inferEgeConditionVariant(text, aligned && !!data) }) };

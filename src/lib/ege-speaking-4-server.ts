@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { conditionCards, conditionTaskIds, egeConditionScope, hasVerifiedFiles, lockConditionTasks, readEgeCondition,
+import { linkedSource, conditionCards, conditionTaskIds, egeConditionScope, hasVerifiedFiles, lockConditionTasks, readEgeCondition,
   sourceDetails, type Scope } from "./ege-condition-server";
 import { gradingFacts, speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Confirmation,
   type Speaking4Preview, type Speaking4State } from "./ege-speaking-4";
@@ -11,7 +11,7 @@ import { isAssignedHomeworkTask } from "./homework-review";
 import { imageAnswerOn } from "./tasks/image-answer";
 
 type Client = Prisma.TransactionClient;
-type Selection = { taskId: string; batchId?: string };
+type Selection = { slot?: string; taskId: string; batchId?: string };
 
 export async function speaking4Scope(client: Client, lessonId: string, teacherId: string, selection: Selection) {
   // The condition belongs to an exercise. No student answer or teacher feedback is needed.
@@ -29,7 +29,7 @@ export async function speaking4Scope(client: Client, lessonId: string, teacherId
       (target.type === "image" && !imageAnswerOn(target))) return null;
   const batch = homeworkBatchesForTasks(homework.batches, [target.id])[0];
   if (!batch || (selection.batchId && selection.batchId !== batch.id)) return null;
-  return egeConditionScope(client, teacherId, target, homework, undefined, true);
+  return egeConditionScope(client, teacherId, target, homework, undefined, true, selection.slot);
 }
 
 export async function savedSpeaking4Condition(client: Client, scope: Scope) {
@@ -46,11 +46,12 @@ export async function currentSpeaking4Condition(client: Client, scope: Scope, sa
 export async function speaking4State(client: Client, scope: Scope): Promise<Speaking4State> {
   const saved = await savedSpeaking4Condition(client, scope);
   const confirmed = await currentSpeaking4Condition(client, scope, saved);
-  return {
+  const cards = await conditionCards(client, scope, saved?.sourceId);
+  return { linked: process.env.EGE_LINKED_SOURCE === "1" && !saved ? linkedSource(scope, cards) : undefined,
     sources: scope.sources.map(({ id, title, type }) => ({ id, title: title ||
       (id === scope.essay.id ? "Само упражнение" : type === "image" ? "Изображение" : "Текст задания") })),
     recommended: scope.recommended, confirmed, previousBinding: saved?.editRevision ?? saved?.binding,
-    cards: await conditionCards(client, scope, saved?.sourceId),
+    cards,
   };
 }
 

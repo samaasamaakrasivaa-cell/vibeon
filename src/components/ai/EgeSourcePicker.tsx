@@ -9,6 +9,7 @@ import {
 import styles from "./EgeSourcePicker.module.css";
 
 type Props = {
+  linked?: string;
   cards: SourceCard[];
   value: string;
   busy: boolean;
@@ -28,7 +29,13 @@ const fileTypes = new Set(["image/jpeg", "image/png", "image/webp", "application
 const accepts = ".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf";
 const lessonKey = ({ taskId, slide }: { taskId: string; slide: number }) => JSON.stringify([taskId, slide]);
 
-export function EgeSourcePicker({ cards, value, busy, speaking, endpoint, en, onPick }: Props) {
+export function EgeSourcePicker({ linked, cards, value, busy, speaking, endpoint, en, onPick }: Props) {
+  const opened = useRef("");
+  useEffect(() => {
+    if (!linked || busy || value || opened.current === linked) return;
+    opened.current = linked;
+    void onPick(linked);
+  }, [linked, busy, value, onPick]);
   const t = (ru: string, enText: string) => en ? enText : ru;
   const [mode, setMode] = useState<Mode>();
   const [selected, setSelected] = useState<string[]>([]);
