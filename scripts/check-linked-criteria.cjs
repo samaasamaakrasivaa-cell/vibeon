@@ -28,13 +28,13 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
     update: { payload, status: "DRAFT" },
   });
 
-  await teacher.goto("/class/"+lessonId+"?tab=homework&err=0#task-"+taskId);
-  await teacher.getByRole("link",{name:"Открыть проверку по критериям"}).click({timeout:15000});
+  await teacher.goto("/class/" + lessonId + "?tab=homework&err=0#task-" + taskId);
+  await teacher.getByRole("link", { name: "Открыть проверку по критериям" }).click({ timeout: 15000 });
   const click = (name) => teacher.getByRole("button", { name, exact: true }).last().click({ timeout: 12000 });
-  const trigger=teacher.getByRole("button",{name:"Проверить работу по критериям",exact:true});
-  await trigger.waitFor({timeout:15000});
-  assert.equal(await trigger.count(),1);
-  assert.equal(await teacher.getByRole("button",{name:"Принять упражнение"}).count(),0);
+  const trigger = teacher.getByRole("button", { name: "Проверить работу по критериям", exact: true });
+  await trigger.waitFor({ timeout: 15000 });
+  assert.equal(await trigger.count(), 1);
+  assert.equal(await teacher.getByRole("button", { name: "Принять упражнение" }).count(), 0);
   await click("Проверить работу по критериям");
   const opened = (name) =>
     teacher.waitForResponse(
@@ -56,13 +56,14 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal(b.status(), 200);
   assert.equal((await b.json()).originalImages[0], images[1].src);
 
-
-  const latest=await db.answer.findUniqueOrThrow({where:{id:answer.id}});
-  assert.equal(latest.status,"DRAFT");
-  assert.deepEqual(latest.payload,payload);
-  for(const path of ["ege-condition","speaking4"]){
-    const req=await student.request.get("/api/homework/"+lessonId+"/"+path+"?task="+taskId+"&slot=1");
-    assert.equal(req.status(),403);
+  const latest = await db.answer.findUniqueOrThrow({ where: { id: answer.id } });
+  assert.equal(latest.status, "DRAFT");
+  assert.deepEqual(latest.payload, payload);
+  for (const path of ["ege-condition", "speaking4"]) {
+    const req = await student.request.get(
+      "/api/homework/" + lessonId + "/" + path + "?task=" + taskId + "&slot=1",
+    );
+    assert.equal(req.status(), 403);
   }
   await db.$disconnect();
 };

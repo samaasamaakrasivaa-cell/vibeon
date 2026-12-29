@@ -793,7 +793,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 </div>}
                 {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
                   mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
-                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} slot={key} attemptKey={slotReview.attemptKey}
                   originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
                   languageReady={slotReady} busy={busy}
                   assess={async (condition, conditionBinding, repeats) => {
