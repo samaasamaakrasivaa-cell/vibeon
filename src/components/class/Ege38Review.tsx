@@ -255,8 +255,8 @@ function sameCondition(condition: ConditionFields, selected: Ege38Condition) {
   return condition.variant === selected.variant && condition.text.trim() === selected.text && condition.data.trim() === selected.data;
 }
 
-function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
-  endpoint: string; taskId: string; batchId?: string;
+function Ege38ConditionReview({ originalText, endpoint, taskId, slot, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
+  endpoint: string; taskId: string; slot?: string; batchId?: string;
   originalText: string; prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
   assess: (condition: Ege38Condition, conditionBinding?: string, repeats?: number[]) => Promise<string | undefined>; publish: Publish;
 }) {
@@ -284,6 +284,7 @@ function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt,
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ task: taskId });
+    if (slot) params.set("slot", slot);
     if (batchId) params.set("batch", batchId);
     void (async () => {
       try {
@@ -299,7 +300,7 @@ function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt,
       }
     })();
     return () => controller.abort();
-  }, [batchId, endpoint, hasManualDraft, loadCount, taskId]);
+  }, [batchId, endpoint, hasManualDraft, loadCount, taskId, slot]);
 
   const source = sources?.sources.find(({ id }) => id === selectedSource);
   const confirmed = sources?.confirmed?.sourceId === selectedSource ? sources.confirmed : undefined;
@@ -350,7 +351,7 @@ function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt,
 
   async function sendSource(action: "read" | "confirm", values: Record<string, unknown> = {}) {
     return fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, taskId, batchId, sourceId: selectedSource, ...values }) });
+      body: JSON.stringify({ action, taskId, slot, batchId, sourceId: selectedSource, ...values }) });
   }
 
   async function readSource(id: string, upload?: SourceUpload) {
@@ -421,7 +422,7 @@ function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt,
 
   return <>
     <div className={styles.egeReport}>
-      <EgeSourcePicker cards={sources?.cards ?? []} busy={pending || loading} speaking={false} en={lang==="en"}
+      <EgeSourcePicker linked={hasManualDraft || draft ? undefined : sources?.linked} cards={sources?.cards ?? []} busy={pending || loading} speaking={false} en={lang==="en"}
         value={confirmed?.sourceId ?? (preview ? selectedSource : "")}
         endpoint={fileEndpoint(endpoint, taskId, batchId, "writing")} onPick={readSource} />
       {loading && <p role="status" className={styles.muted}>Загружаем список упражнений…</p>}
@@ -508,7 +509,7 @@ function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt,
 type AssessmentMode = "manual" | "ai";
 
 export function Ege38Review({ originalText, attemptKey, publishManual, ...props }: {
-  endpoint: string; taskId: string; batchId?: string; attemptKey?: string;
+  endpoint: string; taskId: string; slot?: string; batchId?: string; attemptKey?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
   originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string, repeats?: number[]) => Promise<string | undefined>;
   publish: Publish; publishManual: PublishMarks;

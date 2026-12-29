@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: Context) {
   const batchId = query.get("batch") ?? undefined;
   if (!taskId || taskId.length > 100 || (batchId?.length ?? 0) > 100) return reply(400);
   const data = await loadWritingHomework(db, id, user, { taskId, batchId });
-  const scope = data && await writingEgeConditionScope(db, data, taskId);
+  const scope = data && await writingEgeConditionScope(db, data, taskId, query.get("slot") ?? undefined);
   return scope ? privateJson(await egeConditionState(db, scope)) : reply(404);
 }
 
@@ -36,12 +36,12 @@ export async function POST(request: Request, { params }: Context) {
   const selection = { taskId: command.taskId, batchId: command.batchId };
   if (command.action === "read") {
     const data = await loadWritingHomework(db, id, user, selection);
-    const scope = data && await writingEgeConditionScope(db, data, command.taskId);
+    const scope = data && await writingEgeConditionScope(db, data, command.taskId, command.slot);
     if (!scope) return reply(404);
     const preview = await readEgeCondition(db, scope, command.sourceId);
     if (!preview) return reply(404);
     const latest = await loadWritingHomework(db, id, user, selection);
-    const currentScope = latest && await writingEgeConditionScope(db, latest, command.taskId);
+    const currentScope = latest && await writingEgeConditionScope(db, latest, command.taskId, command.slot);
     if (!currentScope || await egeConditionSourceRevision(db, currentScope, command.sourceId) !== preview.sourceRevision)
       return reply(409);
     return privateJson(preview);
@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: Context) {
   const result = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${id} FOR SHARE`;
     const data = await loadWritingHomework(tx, id, user, selection);
-    const scope = data && await writingEgeConditionScope(tx, data, command.taskId);
+    const scope = data && await writingEgeConditionScope(tx, data, command.taskId, command.slot);
     return scope ? confirmEgeCondition(tx, scope, command) : { status: 404 } as const;
   });
   return "confirmation" in result ? privateJson(result.confirmation) : reply(result.status);
