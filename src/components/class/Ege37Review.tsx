@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { EgeSourcePicker } from "@/components/ai/EgeSourcePicker";
-import { fileEndpoint, type SourceCard, type SourceUpload } from "@/lib/ege-source";
+import { fileEndpoint, parseSourceId, type SourceCard, type SourceUpload } from "@/lib/ege-source";
 import type { EgeConditionPreview } from "@/lib/ege-condition";
 import type { WritingField } from "@/lib/homework-writing";
 import {
@@ -19,6 +19,7 @@ import styles from "./Ege37Review.module.css";
 
 type Draft = { language: Language37; prompt?: Prompt37; facts?: Facts37 };
 type State = {
+  stale?: boolean;
   attempt: string;
   previous: string | null;
   cards: SourceCard[];
@@ -97,6 +98,14 @@ function languageFor(field: WritingField): Language37 {
     })),
   };
 }
+function draftFacts(d?: Draft): Facts37 | undefined {
+  if (!d?.prompt || d.facts || scope37(d.language).n < 90) return d?.facts;
+  return {
+    aspects: labels.map(() => ({ quote: "", sign: "+", why: "", fix: "" })),
+    questions: [],
+    organisation: [],
+  };
+}
 export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, original }: Props) {
   const [open, setOpen] = useState(!teacher),
     [state, setState] = useState<State>(),
@@ -117,9 +126,19 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
         const value: State = await r.json();
         if (!active) return;
         setState(value);
+        if (value.stale)
+          notify("Источник изменён или удалён. Заново выберите условие. Предыдущий разбор остался в истории.");
         setLanguage(value.draft?.language);
         setPrompt(value.draft?.prompt);
-        setFacts(value.draft?.facts);
+        const selected = parseSourceId(value.draft?.prompt?.sourceId ?? "");
+        if (selected?.mode === "lesson")
+          setImages(
+            selected.items.flatMap((item) => {
+              const card = value.cards.find((c) => c.taskId === item.taskId && c.slide === item.slide);
+              return card?.image ? [card.image] : [];
+            }),
+          );
+        setFacts(draftFacts(value.draft));
       })
       .catch(() => {
         if (active && teacher) notify("Ответ недоступен. Обновите страницу.");
@@ -191,7 +210,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
       setBusy(false);
     }
   }
-  async function act(action: "language" | "assess" | "save" | "publish") {
+  async function act(action: "language" | "assess" | "manual" | "save" | "publish") {
     if (!state) return;
     if (action === "publish" && !window.confirm("Опубликовать проверенные пометки и оценку ученику?")) return;
     setBusy(true);
@@ -208,7 +227,11 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
           attempt: state.attempt,
           previous: state.previous,
           confirmed: true,
-          ...(action === "language" ? { language: lang } : action === "assess" ? { prompt } : { facts }),
+          ...(action === "language"
+            ? { language: lang }
+            : action === "assess" || action === "manual"
+              ? { prompt }
+              : { facts }),
         }),
       });
       if (!r.ok) {
@@ -225,7 +248,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
       setState({ ...state, ...value });
       if (value.draft?.prompt) setPrompt(value.draft.prompt);
       setLanguage(value.draft?.language);
-      setFacts(value.draft?.facts);
+      setFacts(draftFacts(value.draft));
       notify(action === "publish" ? "Опубликовано ученику." : "Закрытый черновик сохранён.");
     } catch {
       notify("Проверьте соединение и обновите страницу.");
@@ -378,6 +401,14 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                     onClick={() => void act("assess")}
                   >
                     Подтвердить условие и проверить ЕГЭ 37
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    disabled={!ready}
+                    onClick={() => void act("manual")}
+                  >
+                    Подтвердить условие и разобрать вручную
                   </button>
                 </>
               )}

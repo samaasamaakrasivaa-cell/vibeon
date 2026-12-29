@@ -76,6 +76,7 @@ import { type RoomState, usePinnedLesson } from "./usePinnedLesson";
 import { draftWriting, lessonWriting } from "@/lib/class/lesson-writing";
 import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
+import { Ege37Review } from "./Ege37Review";
 import { Ege38Published } from "./Ege38Review";
 import { PublishedWritingFeedback, StudentWritingRewrite } from "./HomeworkWriting";
 import { Speaking4Published } from "./Speaking4Published";
@@ -124,6 +125,7 @@ export type { AiCheck };
 export type ClassData = {
   writingHints?: Record<string, number>;
   translateV2?: boolean;
+  ege37Enabled?: boolean;
   practiceEnabled?:boolean; meeting?:SessionMeeting;
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
@@ -2202,6 +2204,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const freshPublication = d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0);
         const speaking4 = freshPublication ? writingCard?.speaking4 : undefined;
         const speaking4Slots = freshPublication ? writingCard?.speaking4Slots : undefined;
+        const publishedLetter = d.ege37Enabled && !d.preview && !teacher && freshPublication &&
+          assignedHwIds.has(task.id) && criteriaWriting(task) && Object.entries(writingValues(task, answer)).map(([slot, original]) =>
+            original.trim() ? <Ege37Review key={JSON.stringify([writingLessonId, task.id, slot, generationFor(task.id, sid ?? own), d.writingSnapshotAt])}
+              teacher={false} endpoint={`/api/homework/${writingLessonId}`} taskId={task.id} slot={slot} original={original} /> : null);
         const publishedWriting = publication && freshPublication ? (
           <div className={styles.homeworkPublication} key={writingLessonId}>
             {Object.entries(publication.values).map(([key, original]) => {
@@ -2305,6 +2311,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {!writingCard?.returned && <span className="pill ml-2">{status === "NEEDS_REVIEW" ? lang === "ru" ? "Сдано повторно" : "Resubmitted" :
               status === "AUTO_CHECKED" ? t("cls.st.auto") : lang === "ru" ? "Принято" : "Accepted"}</span>}
             {tools}
+          {publishedLetter}
             {publishedWriting}
             {/* Принятая письменная работа остаётся на карточке: ученик видит свои строки и другой верный вариант. */}
             {!publishedWriting && isHomeworkArrow(task.type) ? (
@@ -2390,6 +2397,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               number={["textorder", "crossword"].includes(task.type) ? undefined : hint.index + 1} />)}
           </div>}
           {tools}
+          {publishedLetter}
           {!teacher && step?.phase === "incomplete" && step.action === "fill" && !!step.missing.length &&
             <button type="button" className="btn tinted sm mt-3" onClick={() => focusStep(step)}>
               {lang === "ru" ? "К следующему пропуску" : "Next blank"} · {step.missing[0]}/{step.count}

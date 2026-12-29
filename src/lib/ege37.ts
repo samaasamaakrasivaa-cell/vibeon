@@ -125,12 +125,17 @@ export function assess37(lang: Language37, facts?: Facts37) {
       stop = start + Array.from(quote).length;
     const overlap = words.filter((w) => w.start < stop && w.end > start);
     const last = overlap.at(-1)?.n;
-    if (
-      !last ||
-      overlap.some((w) => !w.n) ||
-      start >= end ||
-      (n >= 155 && last > 140 && !(question && last === 141 && overlap[0].n <= 140))
-    )
+    const finalWord = overlap.at(-1);
+    const rest = finalWord && last === 141 ? Array.from(text).slice(finalWord.end).join("") : "";
+    const exception =
+      n >= 155 &&
+      question &&
+      last === 141 &&
+      overlap[0].n <= 140 &&
+      finalWord &&
+      stop >= finalWord.end &&
+      /^[ \t]*(?:[?!.]|\r?\n|$)/u.test(rest);
+    if (!last || overlap.some((w) => !w.n) || start >= end || (n >= 155 && last > 140 && !exception))
       throw Error("scope");
     return { quote, start, end: stop, exception: n >= 155 && last === 141 };
   };

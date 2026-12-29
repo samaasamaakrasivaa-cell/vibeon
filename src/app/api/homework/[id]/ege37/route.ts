@@ -21,7 +21,7 @@ const selection = z.object({ taskId: idField, slot: idField, batchId: idField.op
 const command = selection.extend({
   attempt: idField,
   previous: idField.nullable(),
-  action: z.enum(["language", "assess", "save", "publish"]),
+  action: z.enum(["language", "assess", "manual", "save", "publish"]),
   language: language37.optional(),
   prompt: prompt37.optional(),
   facts: facts37.optional(),
@@ -80,12 +80,18 @@ export async function GET(req: Request, { params }: Context) {
   const scope = await writingEgeConditionScope(db, data, parsed.data.taskId, parsed.data.slot);
   if (!scope) return reply(404);
   const cards = await conditionCards(db, scope);
+  const saved = z.object({ language: language37, prompt: prompt37.optional() }).safeParse(latest?.draft);
+  const prior = saved.data?.prompt;
+  const attached = prior && (await sourceDetails(db, scope, prior.sourceId));
+  const stale =
+    !!prior && (!attached || !hasVerifiedFiles(attached) || attached.sourceRevision !== prior.sourceRevision);
   return reply(200, {
     attempt,
     previous: latest?.id ?? null,
-    draft: latest?.draft,
+    stale,
+    draft: stale ? { language: saved.data?.language } : latest?.draft,
     cards,
-    linked: linkedSource({ ...scope, letter: true }, cards),
+    linked: stale ? undefined : linkedSource({ ...scope, letter: true }, cards),
   });
 }
 export async function POST(req: Request, { params }: Context) {
@@ -106,7 +112,12 @@ export async function POST(req: Request, { params }: Context) {
     if (!language || language.field.text !== ctx.original) return;
     const scope = await writingEgeConditionScope(client, ctx.data, taskId, slot);
     if (!scope) return;
-    const prompt = action === "assess" ? input.prompt : action === "language" ? undefined : last.data?.prompt;
+    const prompt =
+      action === "assess" || action === "manual"
+        ? input.prompt
+        : action === "language"
+          ? undefined
+          : last.data?.prompt;
     if (action !== "language") {
       if (!prompt) return;
       const source = await sourceDetails(client, scope, prompt.sourceId);
@@ -132,16 +143,29 @@ export async function POST(req: Request, { params }: Context) {
       return reply(502);
     }
   }
+  if (action === "manual") {
+    model = "teacher";
+    facts = undefined;
+  }
   const publish = action === "publish";
   const draft = { language, prompt, facts: prompt ? facts : undefined };
   let score;
   try {
-    if (prompt) score = assess37(language, facts);
+    if (prompt && action !== "manual") score = assess37(language, facts);
   } catch {
     return reply(422);
   }
   const final = publish
-    ? { score, facts: score?.reason === "SHORT" ? undefined : facts, field: language.field }
+    ? {
+        score,
+        facts:
+          score?.reason === "SHORT"
+            ? undefined
+            : score?.reason === "COMM_ZERO" && facts
+              ? { ...facts, organisation: [] }
+              : facts,
+        field: language.field,
+      }
     : undefined;
   return db.$transaction(
     async (tx) => {

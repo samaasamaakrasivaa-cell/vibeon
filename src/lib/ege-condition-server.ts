@@ -31,8 +31,9 @@ const verifiedImageTypes = { png: "image/png", jpg: "image/jpeg", webp: "image/w
 function images(source: Material) {
   const options = (source.options ?? {}) as TaskOptions;
   return Array.isArray(options.images) && options.images.length
-    ? options.images.filter((image) => typeof image?.src === "string").map(({ src, caption }) => ({
-      src, caption: typeof caption === "string" ? caption : "",
+    ? options.images.map((image) => ({
+      // Invalid entries stay in their original positions. Never shift a later answer onto another slide.
+      src: typeof image?.src === "string" ? image.src : "", caption: typeof image?.caption === "string" ? image.caption : "",
     }))
     : typeof options.src === "string" && options.src ? [{ src: options.src, caption: "" }] : [];
 }
