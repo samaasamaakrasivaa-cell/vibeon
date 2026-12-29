@@ -5,14 +5,18 @@ export type Report = ReturnType<typeof roomReport>;
 /** Bounded in-memory outbox, carried by the existing foreground pin check. */
 export function roomReport() {
   let connection = "";
+  let heard = 0;
   const queue: { event: Signal; at: number; delay: number; status: number; connection: string }[] = [];
   const sampled = new Map<Signal, number>();
   const version = process.env.NEXT_PUBLIC_BUILD?.slice(0, 12);
   return {
+    hearing() { heard = Date.now(); },
+    drop() { heard = 0; },
+    trace() { return Date.now() - heard < 27_000 ? connection : ""; },
     bind(id: unknown) {
       if (typeof id === "string" && /^[a-f0-9]{12}$/.test(id)) {
-        connection = id;
-        for (const item of queue) if (!item.connection) item.connection = id;
+        connection = id; heard = Date.now();
+        for (const item of queue) if (!item.connection) item.connection = id; heard = Date.now();
       }
     },
     mark(event: Signal, delay = 0, status = 0) {

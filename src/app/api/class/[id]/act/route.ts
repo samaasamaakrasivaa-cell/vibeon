@@ -1,3 +1,4 @@
+import { announce } from "@/lib/live/delivery";
 import { pinAccess } from "@/lib/materials/access";
 import { resetDifficulty } from "@/lib/class/difficulty-store";
 import { materialAnswerOn, materialWriting } from "@/lib/tasks/image-answer";
@@ -586,7 +587,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         });
         if (!patch) return bad("stale destination");
         publish(ch, "live", patch);
-        return NextResponse.json({ ok: true });
+        return NextResponse.json({ ok: true, delivery: announce(acc, patch.classNavigation.at, patch.classNavigation.templateId) });
       });
     }
     // ── состояние урока: рубрика, «показать ученику», скрытые, таймер, доска…
@@ -627,7 +628,8 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         });
         if (!saved) return bad("stale spotlight");
         publish(ch, "live", clean);
-        return NextResponse.json({ ok: true });
+        const spot = (clean as LiveState).spotlight;
+        return NextResponse.json({ ok: true, delivery: spot ? announce(acc, spot.at, spot.templateId ?? null) : undefined });
       });
     }
     case "hwGroupPriority": {

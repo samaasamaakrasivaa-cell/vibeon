@@ -19,7 +19,7 @@ export type RoomState = {
 export function usePinnedLesson(
   lessonId: string, templateId: string | null, pinnedAt: number, materialRevision: string, preview: boolean, enabled: boolean,
   refresh: (reason: "pin" | "material") => void, onCurrent: () => void,
-  room: { report: Report; revision: number; tag?: string; apply: (now: number, channel: string, state?: RoomState) => void },
+  room: { status: (presence: string[], delivery?: import("@/lib/class/delivery").Receipt, invite?: string) => void; report: Report; revision: number; tag?: string; apply: (now: number, channel: string, state?: RoomState) => void },
 ) {
   const current = useRef({ lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent, room });
   current.current = { lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent, room };
@@ -48,6 +48,8 @@ export function usePinnedLesson(
         const packet = room.report.packet();
         const headers = new Headers();
         if (!preview) {
+          const trace = room.report.trace();
+          if (trace) headers.set("X-Room-Trace", trace);
           headers.set("X-Class-State", room.tag ?? "initial");
           if (packet.header) headers.set("X-Class-Diagnostics", packet.header);
         }
@@ -62,6 +64,9 @@ export function usePinnedLesson(
         }
         packet.ack();
         const result = await response.json();
+        if (active && !preview && current.current.lessonId === lessonId) {
+          room.status(result.presence, result.delivery, result.invite);
+        }
         const view = current.current;
         if (!active || view.lessonId !== lessonId) return;
         // A material/pin snapshot that arrived during this request could be
