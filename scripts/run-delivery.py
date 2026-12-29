@@ -462,11 +462,16 @@ class Connection:
             self.run("umask 077; cat > " + destination + " && chmod 700 " + destination,
                      "remote_script_upload_failed", data=committed_file(recipe, "deploy/" + name))
 
-    def preflight(self, proxy, recipe):
+    def preflight(self, proxy, recipe, *, with_peer=False):
         source = committed_file(recipe, "deploy/release-preflight.sh")
         remote = "env VIBEON_EXPECTED_PROXY_IMAGE=" + shlex.quote(proxy) + " bash -s"
         raw = self.run(remote, "server_preflight_blocked", data=source)
-        return preflight_state(object_reply(raw, "preflight_reply_invalid"))
+        report = object_reply(raw, "preflight_reply_invalid")
+        state = preflight_state(report)
+        if with_peer:
+            count = report["checks"].get("trusted_proxy_count")
+            return state, type(count) is int and count == 1
+        return state
 
     def capacity(self, recipe, archive, phases, images=(), *, fresh_daily=False):
         args = ["python3", "-", "probe", str(archive), str(phases), *images]

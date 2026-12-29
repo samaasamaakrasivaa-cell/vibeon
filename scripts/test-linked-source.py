@@ -209,7 +209,10 @@ class Observation(TestCase):
     def check(self):
         def run(args, **kw):
             self.commands.append(args)
-            if 'psql' in args:
+            if 'inspect' in args:
+                self.assertEqual(args[-1],'a'*64)
+                out = b'{"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":"3100"}]}'
+            elif 'psql' in args:
                 self.assertIn('default_transaction_read_only=on',args[3])
                 out = self.sql.pop(0)
             elif 'node' in args:
@@ -225,14 +228,14 @@ class Observation(TestCase):
             return m.observe_server(self.sha,self.image,m.hashlib.sha256(b'synthetic').hexdigest(),self.root)
 
     def test_read_only(self):
-        self.assertEqual(self.check(),'11110')
+        self.assertEqual(self.check(),'111101X')
         self.assertEqual(self.files,{p.name:p.read_bytes() for p in self.root.iterdir()})
-        self.assertEqual(len(self.commands),6)
+        self.assertEqual(len(self.commands),7)
 
     def test_any_busy_sample(self):
         self.sql = [b'f|t|t',b't|f|f']
         self.tcp[1] = b'busy'
-        self.assertEqual(self.check(),'00000')
+        self.assertEqual(self.check(),'000001X')
 
     def test_unknown(self):
         self.sql[0] = b''
@@ -247,11 +250,48 @@ class Observation(TestCase):
                 self.check()
         self.assertFalse(self.commands)
 
+    def test_profile(self):
+        sha = '66d387eba94ea1f74d9d3d2c90b95065b9fe0e19'
+        base = {'AI_PROVIDER':'yandex'}
+        self.assertEqual(m.check_profile(base, sha), '0')
+        for bit in ('0','1'):
+            env = dict(base, AI_MODEL_CHECK='deepseek-v4.1-flash/latest',AI_JSON_MODE=bit)
+            self.assertEqual(m.check_profile(env,sha), bit)
+        for key in ('AI_PROVIDER','AI_MODEL_CHECK','AI_JSON_MODE'):
+            self.assertEqual(m.check_profile({**base,key:'private\n::error::'},sha),'X')
+        self.assertEqual(m.check_profile(base,'b'*40),'X')
+        self.assertEqual(m.check_profile({},sha),'X')
+
+    def test_preflight_peer_is_opt_in(self):
+        driver = runpy.run_path(str(Path(m.__file__).with_name('run-delivery.py')))
+        observe_peer = driver['Connection'].preflight
+        conn = mock.Mock()
+        checks = dict(app_image_id=self.image,app_revision=self.sha,health_version=self.sha,health_ok=True)
+        report = dict(schema_version=1,status='observed',read_only=True,checks=checks)
+        with mock.patch.dict(observe_peer.__globals__, {'committed_file':lambda *_: b'test'}):
+            for count in (None,0,1,2,True,'1'):
+                checks['trusted_proxy_count'] = count
+                conn.run.return_value = json.dumps(report).encode()
+                baseline = observe_peer(conn,self.image,self.sha)
+                self.assertEqual(baseline.revision,self.sha)
+                state, peer = observe_peer(conn,self.image,self.sha,with_peer=True)
+                self.assertEqual(state,baseline)
+                self.assertEqual(peer,type(count) is int and count == 1)
+
+    def test_app_port(self):
+        local = {'HostIp':'127.0.0.1','HostPort':'3100'}
+        self.assertTrue(m.loopback_only({'3000/tcp':[local]}))
+        for rows in (None, [], [local,local], [dict(local,HostIp='0.0.0.0')],
+                     [dict(local,HostPort='0')], [dict(local,HostIp='::')]):
+            self.assertFalse(m.loopback_only({'3000/tcp':rows}))
+        self.assertFalse(m.loopback_only({'3000/tcp':[local],'80/tcp':[local]}))
+
     def test_observe_entry(self):
         source = Path(m.__file__).read_bytes()
         conn = mock.Mock()
-        conn.preflight.return_value = SimpleNamespace(revision=self.sha,health_version=self.sha,image=self.image)
-        conn.run.return_value = b'11110'
+        state = SimpleNamespace(revision=self.sha,health_version=self.sha,image=self.image)
+        conn.preflight.return_value = state, True
+        conn.run.return_value = b'1111010'
         driver = dict(Connection=lambda _:conn, assert_current_main=mock.Mock(),
                       validate_policy=lambda _:dict(enabled=True,shared_proxy_image=self.image,compose_sha256='a'*64),
                       committed_file=lambda _,p:source if p.endswith('.py') else b'{}')
@@ -263,11 +303,23 @@ class Observation(TestCase):
              mock.patch.object(m.runpy,'run_path',return_value=driver), mock.patch.object(m,'health'), \
              mock.patch('builtins.print') as output:
             self.assertTrue(m.observe())
+            output.assert_any_call('yandex/deepseek-v4.1-flash/latest JSON=0')
+            output.assert_any_call('exclusive_route_proven=false sibling_isolation_proven=false')
+            conn.run.return_value = b'111101X'
+            self.assertFalse(m.observe())
+            output.assert_any_call('STOP')
+            conn.run.return_value = b'1111001'
+            self.assertFalse(m.observe())
+            output.assert_any_call('yandex/deepseek-v4.1-flash/latest JSON=1')
+            conn.run.return_value = b'1111011'
+            conn.preflight.return_value = state, False
+            self.assertFalse(m.observe())
+            conn.preflight.return_value = state, True
             self.assertTrue(conn.run.call_args.args[0].startswith('python3 -B - --read-server '))
             self.assertEqual(conn.run.call_args.kwargs['data'],source)
             conn.stage.assert_not_called()
             conn.apply.assert_not_called()
-            conn.run.return_value = b'10010'
+            conn.run.return_value = b'1001011'
             self.assertFalse(m.observe())
             conn.run.return_value = b'private unexpected output'
             with self.assertRaises(ValueError):

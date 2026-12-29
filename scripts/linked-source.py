@@ -276,6 +276,31 @@ def dispatch():
             conn.cleanup(target)
 
 
+# Only the reviewed application's base check defaults, not per-level
+# overrides, fallbacks or the model that a particular request will use.
+def check_profile(env, sha):
+    if sha != '66d387eba94ea1f74d9d3d2c90b95065b9fe0e19':
+        return 'X'
+    if env.get('AI_PROVIDER') != 'yandex':
+        return 'X'
+    model = env.get('AI_MODEL_CHECK', '').strip() or 'deepseek-v4.1-flash/latest'
+    mode = env.get('AI_JSON_MODE') or '0'
+    if model != 'deepseek-v4.1-flash/latest' or mode not in ('0','1'):
+        return 'X'
+    return '1' if mode == '1' else '0'
+
+
+def loopback_only(ports):
+    if not isinstance(ports, dict) or set(ports) != {'3000/tcp'}:
+        return False
+    rows = ports['3000/tcp']
+    return (isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict)
+            and rows[0].get('HostIp') in ('127.0.0.1', '::1')
+            and isinstance(rows[0].get('HostPort'), str)
+            and bool(re.fullmatch('[1-9][0-9]{0,4}',rows[0]['HostPort']))
+            and int(rows[0]['HostPort']) <= 65535)
+
+
 # Diagnostic entry point. No stage directory, credential output, app restart,
 # file edits, gate activation or delegation to the switching command.
 def observe_server(sha, image, compose, root=Path('/opt/vibeon/deploy')):
@@ -326,7 +351,10 @@ def observe_server(sha, image, compose, root=Path('/opt/vibeon/deploy')):
             idle = [old and value == b't' for old, value in zip(idle, values+[b't' if sockets == b'idle' else b'f'])]
         require(before == files() and desired(r, command) == cfg and running(r, command, cfg[1]) == app)
         require(command(r.compose('ps','-q','db'), reason='db', timeout=5).decode().strip() == db)
-        return ''.join('1' if bit else '0' for bit in idle) + cfg[1].get(KEY,'0')
+        ports = json.loads(command(['docker','inspect','--type','container','--format',
+                                    '{{json .NetworkSettings.Ports}}',app],reason='ports',timeout=4))
+        return (''.join('1' if bit else '0' for bit in idle) + cfg[1].get(KEY,'0')
+                + ('1' if loopback_only(ports) else '0') + check_profile(cfg[1], sha))
 
 
 def observe():
@@ -344,20 +372,28 @@ def observe():
     require(policy['enabled'])
     with tempfile.TemporaryDirectory() as tmp:
         conn = d['Connection'](Path(tmp) / 'ssh')
-        state = conn.preflight(policy['shared_proxy_image'], target)
+        state, peer = conn.preflight(policy['shared_proxy_image'], target, with_peer=True)
         require(state.revision == state.health_version == sha and state.image == image)
         health(sha)
         args = ['python3','-B','-','--read-server',sha,image,policy['compose_sha256']]
         bits = conn.run(shlex.join(args), 'unknown', data=d['committed_file'](
             target, 'scripts/linked-source.py'), timeout=90).decode().strip()
-        require(re.fullmatch('[01]{5}', bits))
+        require(type(peer) is bool and re.fullmatch('[01]{6}[01X]', bits))
         d['assert_current_main'](target)
         health(sha)
         print('Observation only. No admission lock. Never use as idle_window confirmation.')
         for label, bit in zip(('schedule','recent_activity','transactions','sockets'), bits):
             print(label, 'quiet' if bit == '1' else 'busy')
-        print('config matched, W37/Strict off, linked', bits[-1])
-        return bits.startswith('1111')
+        print('config matched, W37/Strict off, linked', bits[4])
+        print({'0':'yandex/deepseek-v4.1-flash/latest JSON=0',
+               '1':'yandex/deepseek-v4.1-flash/latest JSON=1','X':'STOP'}[bits[6]])
+        print('single_trusted_proxy_peer=' + ('true' if peer else 'false'))
+        print('app_port_loopback_only=' + ('true' if bits[5] == '1' else 'false'))
+        # No authority to inspect other virtual hosts or the shared admin API.
+        # Network topology cannot establish route isolation. Never issue approval.
+        print('exclusive_route_proven=false sibling_isolation_proven=false')
+        print('::warning::Proxy changes and activation: STOP. Observation only.')
+        return bits.startswith('1111') and bits[6] != 'X' and peer and bits[5] == '1'
 
 
 if __name__ == '__main__':
