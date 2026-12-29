@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "704879acb1ae0162faee2e2da4c84d06c85273a7",
     "branch": "codex/ai/w37",
-    "next": "Implement opt-in W37 and linked criteria source.",
-    "stage": "implementation"
+    "head_sha": "391b8b796af9cfae71c0a4f6e7ea1ddc1c62eb1e",
+    "next": "Check isolated workflow, request independent review. Keep flags off and hold for coordinator.",
+    "pr": 695,
+    "stage": "review",
+    "test_run": 52492426504
   },
   "release": null,
   "source": "direct",
