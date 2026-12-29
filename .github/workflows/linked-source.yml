@@ -11,6 +11,11 @@ on:
         required: true
         type: choice
         options: ['0', '1']
+      idle_window:
+        description: Owner confirmed no lessons, writes or new entries throughout this window
+        type: boolean
+        required: true
+        default: false
       start:
         description: Approved window start (UTC epoch seconds, now)
         required: true
@@ -21,7 +26,7 @@ permissions:
 
 jobs:
   toggle:
-    if: github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    if: inputs.idle_window && github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     concurrency:
@@ -38,5 +43,6 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           DEPLOYED: ${{ inputs.deployed }}
           VALUE: ${{ inputs.value }}
+          IDLE_WINDOW: ${{ inputs.idle_window }}
           START: ${{ inputs.start }}
         run: python3 scripts/linked-source.py

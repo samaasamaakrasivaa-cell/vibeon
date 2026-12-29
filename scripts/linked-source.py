@@ -1,4 +1,5 @@
 """Manual, single-key operation. Run on main only, under the normal release lock."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -52,7 +53,7 @@ def require(ok):
 
 
 def window(start):
-    require(re.fullmatch('[0-9]{10}', start) and 0 <= time.time() - int(start) <= 60)
+    require(re.fullmatch('[0-9]{10}', start) and 0 <= time.time() - int(start) <= 45)
 
 
 def edit(raw, value):
@@ -86,76 +87,139 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def restart(r, command, expected):
-    command(r.compose('up', '-d', '--no-deps', '--no-build', '--pull', 'never',
-                      '--force-recreate', '--timeout', '10', 'app'), reason='switch', timeout=25)
+def environment(rows):
+    require(isinstance(rows, list))
+    result = {}
+    for row in rows:
+        name, sep, value = row.partition('=')
+        require(name and sep and name not in result)
+        result[name] = value
+    return result
+
+
+def policy(env, sha):
+    require(env.get('APP_VERSION') == sha and env.get(KEY, '0') in ('0', '1'))
+    # No Strict implementation in the approved base. Fail closed on aliases.
+    for name, value in env.items():
+        if 'STRICT' in name.upper() or re.search(r'W(?:RITING)?_?37|EGE_?37', name.upper()):
+            require(value == '0')
+
+
+def fingerprint(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
+
+
+def desired(r, command):
+    # Command captures stdout/stderr locally. Never log config, values or hashes.
+    cfg = json.loads(command(r.compose('config', '--format', 'json'), reason='compose', timeout=5))
+    app = cfg['services']['app']
+    require(app['image'] == r.image)
+    base = environment(json.loads(command(['docker', 'image', 'inspect', '-f', '{{json .Config.Env}}',
+                                          r.image], reason='defaults', timeout=4)))
+    overrides = app['environment']
+    require(all(isinstance(v, str) for v in overrides.values()))
+    effective = {**base, **overrides}
+    policy(effective, r.sha)
+    # Compare all services, including interpolations outside the app.
+    overrides.pop(KEY, None)
+    return fingerprint(cfg), effective
+
+
+def running(r, command, expected):
     app = command(r.compose('ps', '-q', 'app'), reason='app', timeout=5).decode().strip()
     require(re.fullmatch('[a-f0-9]{64}', app))
-    require(command(['docker', 'inspect', '-f', '{{.Image}}', app],
-                    reason='image', timeout=5).decode().strip() == r.image)
-    require(runtime(app, command) == expected)
+    image, active, rows = json.loads(command(['docker', 'inspect', '-f',
+        '[{{json .Image}},{{json .State.Running}},{{json .Config.Env}}]', app], reason='runtime', timeout=5))
+    require(active is True and image == r.image and environment(rows) == expected)
+    policy(expected, r.sha)
+    return app
+
+
+def snapshot(r, raw):
+    expected = {**r.config_before, '.env': hashlib.sha256(raw.encode()).hexdigest()}
+    paths = (r.root / '.env', r.root / 'docker-compose.prod.yml', r.override, r.journal)
+    require(all(p.is_file() and not p.is_symlink() for p in paths))
+    require(r.config_fingerprint() == expected and not os.path.lexists(r.root / '.env.new'))
+    return (r.override.read_bytes(), r.journal.read_bytes())
+
+
+def restart(r, command, target, raw, files):
+    command(r.compose('up', '-d', '--no-deps', '--no-build', '--pull', 'never',
+                      '--force-recreate', '--timeout', '10', 'app'), reason='switch', timeout=25)
+    app = running(r, command, target[1])
     for _ in range(10):
         try:
             health(r.sha)
             time.sleep(1)
             health(r.sha)
-            return
+            break
         except Exception:
             time.sleep(1)
-    raise ValueError()
-
-
-def runtime(app, command):
-    check = """console.log(JSON.stringify({APP_VERSION:process.env.APP_VERSION,
-              EGE_LINKED_SOURCE:process.env.EGE_LINKED_SOURCE}))"""
-    return json.loads(command(['docker', 'exec', app, 'node', '-e', check],
-                              reason='environment', timeout=5))
+    else:
+        raise ValueError()
+    require(snapshot(r, raw) == files and desired(r, command) == target)
+    require(running(r, command, target[1]) == app)
 
 
 def toggle(r, api, start, value):
     command = api['command']
     path = r.root / '.env'
-    require(not path.is_symlink() and path.is_file() and not os.path.lexists(r.root / '.env.new'))
+    require(not path.is_symlink() and path.is_file())
     before = path.read_bytes().decode()
     after = edit(before, value)
-    previous = runtime(r.app_id, command)
-    require(previous.get('APP_VERSION') == r.sha and previous.get(KEY, '0') in ('0', '1'))
+    files = snapshot(r, before)
+    original = desired(r, command)
+    previous = original[1]
+    require(running(r, command, previous) == r.app_id)
     require((KEY not in previous and not re.search('^'+KEY+'=', before, re.M))
             or (KEY in previous and re.search('^'+KEY+'='+previous[KEY]+'$', before, re.M)))
     if previous.get(KEY, '0') == value:
         health(r.sha)
+        health(r.sha)
         return 'unchanged'
     require(before != after)
+    target = original[0], {**previous, KEY: value}
     try:
-        time.sleep(7)  # let preflight health keepalives drain
+        time.sleep(7)
         quiet(r, command)
         time.sleep(5)
         quiet(r, command)
         window(start)
     except Exception:
         return 'busy_or_unknown'
-    require(r.config_fingerprint() == r.config_before)
+    require(snapshot(r, before) == files and desired(r, command) == original)
+    require(running(r, command, previous) == r.app_id)
     switched = False
     try:
         api['atomic_write'](path, after)
-        expected = {**previous, KEY: value}
-        require(path.read_bytes() == after.encode())
+        require(snapshot(r, after) == files and desired(r, command) == target)
+        require(running(r, command, previous) == r.app_id)
         quiet(r, command)
+        require(snapshot(r, after) == files)
         window(start)
-        switched = True
         signal.alarm(55)
-        restart(r, command, expected)
+        switched = True
+        restart(r, command, target, after, files)
         signal.alarm(0)
         return 'verified'
     except BaseException:
         signal.alarm(0)
-        api['atomic_write'](path, before)
-        if switched:
+        with api['recovery_signals']():
             signal.alarm(60)
-            restart(r, command, previous)
-            signal.alarm(0)
-            return 'rolled_back'
-        return 'blocked'
+            try:
+                # Never overwrite a concurrent edit or restart a different image.
+                if path.read_bytes() != before.encode():
+                    require(not path.is_symlink() and path.read_bytes() == after.encode())
+                    api['atomic_write'](path, before)
+                require(snapshot(r, before) == files and desired(r, command) == original)
+                if switched:
+                    restart(r, command, original, before, files)
+                    return 'rolled_back'
+                require(running(r, command, previous) == r.app_id)
+                return 'blocked'
+            finally:
+                signal.alarm(0)
+
 
 
 class Deadline(BaseException):
@@ -168,6 +232,8 @@ def interrupt(*_):
 
 def server(stage, sha, image, compose, proxy, start, value):
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGINT, interrupt)
     signal.signal(signal.SIGALRM, interrupt)
     sys.path.insert(0, stage)
     api = runpy.run_path(stage + '/release-apply.py')
@@ -179,6 +245,7 @@ def server(stage, sha, image, compose, proxy, start, value):
 
 
 def dispatch():
+    require(os.getenv('IDLE_WINDOW') == 'true')
     require(os.getenv('GITHUB_REPOSITORY') == 'samaasamaakrasivaa-cell/vibeon'
             and os.getenv('GITHUB_REF') == 'refs/heads/main'
             and os.getenv('GITHUB_EVENT_NAME') == 'workflow_dispatch'
