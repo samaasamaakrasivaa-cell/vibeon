@@ -1,0 +1,48 @@
+name: Linked source
+on:
+  workflow_dispatch:
+    inputs:
+      deployed:
+        description: Exact running app SHA
+        required: true
+        type: string
+      value:
+        description: EGE_LINKED_SOURCE
+        required: true
+        type: choice
+        options: ['0', '1']
+      idle_window:
+        description: Owner confirmed no lessons, writes or new entries throughout this window
+        type: boolean
+        required: true
+        default: false
+      start:
+        description: Approved window start (UTC epoch seconds, now)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  toggle:
+    if: inputs.idle_window && github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency:
+      group: server
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guarded linked source switch
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          DEPLOYED: ${{ inputs.deployed }}
+          VALUE: ${{ inputs.value }}
+          IDLE_WINDOW: ${{ inputs.idle_window }}
+          START: ${{ inputs.start }}
+        run: python3 scripts/linked-source.py
