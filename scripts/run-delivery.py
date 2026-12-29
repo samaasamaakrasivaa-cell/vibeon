@@ -32,6 +32,7 @@ IMAGE_LABELS = r'''{{$l := index .Config "Labels"}}{"id":{{json .Id}},"source":{
 POLICY_KEYS = {"schema_version", "enabled", "shared_proxy_image", "compose_sha256", "legacy_tooling_sha256", "legacy_source", "legacy_image", "teacher_source", "placement_base", "placement_fallback"}
 TOOLING_NAMES = {"vibeon.sh", "attach-proxy.sh"}
 STORAGE_ONLY_PATHS = frozenset({
+    b".github/workflows/linked-preflight.yml",
     b".github/workflows/linked-source.yml", b"scripts/linked-source.py", b"scripts/test-linked-source.py",
     b".github/workflows/ci.yml", b".github/workflows/delivery-preflight.yml",
     b"deploy/release-apply.py", b"deploy/release_capacity.py", b"deploy/release_retention.py",
