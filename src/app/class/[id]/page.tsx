@@ -17,6 +17,7 @@ import type { HomeworkHistoryEntry } from "@/components/class/HomeworkTimeline";
 import type { BObj } from "@/components/class/Board";
 import type { Answers } from "@/components/tasks/store";
 import { requireUser } from "@/lib/auth/session";
+import { linkedPolicy } from "@/lib/linked-runtime";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { classAccess } from "@/lib/live/access";
@@ -29,7 +30,7 @@ import { homeworkFor, homeworkTimeline } from "@/lib/homework";
 import { homeworkPlanVersion } from "@/lib/homework-milestones";
 import { planFlags } from "@/lib/study/plan-flags";
 import { writingField, legacyWritingReturn, readWritingWork, unfinishedReview } from "@/lib/homework-writing";
-import { currentWritingPublication } from "@/lib/homework-writing-server";
+import { currentWritingPublication, hasPartialReview } from "@/lib/homework-writing-server";
 import { currentSpeaking4Publication, currentSpeaking4Publications } from "@/lib/speaking4-review-server";
 import { reviewedArrowStatus } from "@/lib/homework-arrow";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
@@ -351,12 +352,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const publication = currentWritingPublication(work, task, answer);
       const speaking4 = currentSpeaking4Publication(work, task, answer);
       const speaking4Slots = currentSpeaking4Publications(work, task, answer);
-      if (!exercise && !publication && !speaking4 && !speaking4Slots) return [];
+      const resumePartial = role === "teacher" && !preview && hasPartialReview(member.id, work, task, answer);
+      if (!exercise && !publication && !speaking4 && !speaking4Slots && !resumePartial) return [];
       const marked = role === "teacher" && exercise?.state === "accepted";
       const returned = exercise?.state === "returned";
       const accepted = exercise?.state === "accepted";
-      return exercise?.state || exercise?.comment || publication || speaking4 || speaking4Slots
-        ? [[task.id, { comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, accepted, publication, speaking4, speaking4Slots }] as const] : [];
+      return exercise?.state || exercise?.comment || publication || speaking4 || speaking4Slots || resumePartial
+        ? [[task.id, { resumePartial, comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, accepted, publication, speaking4, speaking4Slots }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));
@@ -411,7 +413,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         practiceEnabled:studentHomework && process.env.SESSION_PRACTICE !== "off",
         meeting:role === "teacher" && meetingsEnabled() && meetingAvailable(lesson) && !slot.some(l => l.status === "DONE" && !meetingAvailable(l))
           ? readMeeting(host) : undefined,
-        id, linkedCriteria: process.env.EGE_LINKED_SOURCE === "1", translateV2: lessonTranslateEnabled(), templateId: templateId, materialRevision: revision, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
+        id, linkedCriteria: role === "teacher" && (await linkedPolicy(db)).enabled, translateV2: lessonTranslateEnabled(), templateId: templateId, materialRevision: revision, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
         ...(group ? { group: { title: grp?.title ?? members.map((m) => m.name.split(" ")[0]).join(", "), members: role === "teacher" ? members : members.filter((m) => m.instanceId === lesson.id) } } : {}),
         ...(group && role === "teacher" ? { byStudent: Object.fromEntries(members.map((m) => [m.sid, pack(m.sid)])) } : {}),
         teacher: { id: teacherUser.id, name: teacherUser.name, lastName: teacherUser.lastName },

@@ -25,6 +25,10 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx prisma migrate deploy
+      - name: Check linked source owner access and concurrent updates
+        run: |
+          node --conditions=react-server --import tsx scripts/test-linked-runtime.ts
+          node --conditions=react-server --import tsx scripts/test-linked-owner.cjs
       - name: Check live classroom membership and invitation expiry
         run: node --conditions=react-server --import tsx scripts/test-room-delivery.ts
       - name: Check study history expiry and synthetic pair isolation on a separate database

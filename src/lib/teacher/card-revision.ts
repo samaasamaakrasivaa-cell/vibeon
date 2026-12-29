@@ -2,6 +2,8 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma, type Task } from "@prisma/client";
+import { readWritingWork } from "../homework-writing";
+import { taskHasCriteriaWork } from "../homework-writing-publication";
 import { isAssignedHomeworkTask } from "../homework-review";
 import { classroomHomework } from "../class/homework-template";
 import { revisionSlots } from "../tasks/revision-slots";
@@ -116,7 +118,7 @@ export async function cardRevision(
     const payload = object(answer?.payload);
     const thread = JSON.stringify(live.homeworkWritingV1 ?? {}).includes(JSON.stringify(id));
     const protectedWork =
-      annotated || thread ||
+      annotated || thread || taskHasCriteriaWork(readWritingWork(live), id) ||
       !!(
         answer &&
         (answer.shownToStudent ||

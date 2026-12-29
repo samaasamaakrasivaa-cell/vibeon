@@ -47,7 +47,7 @@ export async function speaking4State(client: Client, scope: Scope): Promise<Spea
   const saved = await savedSpeaking4Condition(client, scope);
   const confirmed = await currentSpeaking4Condition(client, scope, saved);
   const cards = await conditionCards(client, scope, saved?.sourceId);
-  return { linked: process.env.EGE_LINKED_SOURCE === "1" && !saved ? linkedSource(scope, cards) : undefined,
+  return { linked: scope.linkedEnabled && !saved ? linkedSource(scope, cards) : undefined,
     sources: scope.sources.map(({ id, title, type }) => ({ id, title: title ||
       (id === scope.essay.id ? "Само упражнение" : type === "image" ? "Изображение" : "Текст задания") })),
     recommended: scope.recommended, confirmed, previousBinding: saved?.editRevision ?? saved?.binding,

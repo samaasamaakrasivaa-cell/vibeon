@@ -46,6 +46,7 @@ export type WritingExercise = {
   returnedAt?: string;
 };
 export type Ege38Workflow = {
+  partialSnapshot?: string;
   source: string;
   language: WritingFeedback;
   draft?: Ege38Draft;

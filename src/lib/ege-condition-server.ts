@@ -1,5 +1,6 @@
 import { isArchivedMaterial, originalMaterialSection } from "./tasks/archived-material";
 import "server-only";
+import { linkedPolicy, type LinkedPolicy } from "./linked-runtime";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type Task, type Upload } from "@prisma/client";
 import sharp from "sharp";
@@ -21,7 +22,7 @@ import { imageAnswerOn } from "./tasks/image-answer";
 const writingConditionTask = (task: { type: string; options?: unknown }) => task.type === "essay" || imageAnswerOn(task);
 
 type Material = Pick<Task, "id" | "type" | "templateId" | "title" | "content" | "options" | "order" | "section" | "hidden" | "rubricId">;
-export type Scope = { linkedSlide?: number; speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
+export type Scope = { linkedEnabled?: boolean; linkedSlide?: number; speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
   sectionTitles?: Map<string, string>; numbers?: Map<string, number>; positions?: Map<string, number> };
 type ClassHomework = ReturnType<typeof classroomHomework>;
 const allowedTypes = new Set(["text", "info", "note", "image"]);
@@ -45,7 +46,7 @@ function visible(source: Material) {
 const sectionKey = (task: Material) => originalMaterialSection(task.section) === "homework" ? "homework" : `${originalMaterialSection(task.section)}:${task.rubricId ?? ""}`;
 
 export async function egeConditionScope(client: Prisma.TransactionClient, teacherId: string, essay: Material,
-  homework: ClassHomework, batchIdOrder?: string[], speaking4 = false, slot?: string): Promise<Scope | null> {
+  homework: ClassHomework, batchIdOrder?: string[], speaking4 = false, slot?: string, snapshot?: LinkedPolicy): Promise<Scope | null> {
   const template = await client.lessonTemplate.findFirst({
     where: { id: essay.templateId, unit: { course: { teacherId } } },
     select: { sections: true, tasks: { orderBy: [{ order: "asc" }, { id: "asc" }] } },
@@ -60,11 +61,12 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   // than invalidating a historical review because the Builder archived it.
   const pictures = (currentEssay.options as TaskOptions | null)?.images;
   const carousel = imageAnswerOn(currentEssay) && Array.isArray(pictures) && pictures.length > 1;
+  const linked = snapshot ?? await linkedPolicy(client);
   const linkedSlide = imageAnswerOn(currentEssay)
     ? carousel ? slot && /^(0|[1-9]\d{0,3})$/.test(slot) ? Number(slot) : undefined : 0
     : images(currentEssay).length === 1 ? 0 : undefined;
-  if (process.env.EGE_LINKED_SOURCE === "1" && carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
-  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}` + (process.env.EGE_LINKED_SOURCE === "1" && carousel && slot ? ":slide:" + slot : "");
+  if (linked.perSlide && carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
+  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}` + (linked.perSlide && carousel && slot ? ":slide:" + slot : "");
   const previous = await client.aiCache.findUnique({ where: { key }, select: { value: true } });
   const saved = egeConditionConfirmation.safeParse(previous?.value);
   const priorSources = new Set(saved.success ? conditionTaskIds(essay.id, saved.data.sourceId) ?? [] : []);
@@ -107,12 +109,12 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   }));
   if (speaking4) {
     sources.unshift(currentEssay);
-    return { linkedSlide, speaking4, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions,
+    return { linkedEnabled: linked.enabled, linkedSlide, speaking4, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions,
       key,
       recommended: images(currentEssay).length || !recommended ? currentEssay.id : recommended };
   }
   if (images(currentEssay).length) sources.unshift(currentEssay);
-  return { linkedSlide, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions, key,
+  return { linkedEnabled: linked.enabled, linkedSlide, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions, key,
     recommended: recommended ?? (images(currentEssay).length ? currentEssay.id : undefined) };
 }
 
@@ -278,7 +280,7 @@ export function linkedSource(scope: Scope, cards: SourceCard[]) {
 export async function egeConditionState(client: Prisma.TransactionClient, scope: Scope): Promise<EgeConditionState> {
   const current = await currentCondition(client, scope);
   const cards = await conditionCards(client, scope, current.confirmed?.sourceId ?? current.previousSourceId);
-  return { linked: process.env.EGE_LINKED_SOURCE === "1" && !current.confirmed && !current.previousSourceId ? linkedSource(scope, cards) : undefined, sources: scope.sources.map((source) => ({ id: source.id,
+  return { linked: scope.linkedEnabled && !current.confirmed && !current.previousSourceId ? linkedSource(scope, cards) : undefined, sources: scope.sources.map((source) => ({ id: source.id,
     title: source.id === scope.essay.id ? "Вложение сочинения" : source.title || (source.type === "image" ? "Изображение" : "Текст задания"),
     section: source.section === "lesson" ? "lesson" : "homework", hasImages: images(source).length > 0,
   })), recommended: scope.recommended, ...current,

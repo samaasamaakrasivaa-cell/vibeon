@@ -1,6 +1,7 @@
 import { AppHeader } from "@/components/AppHeader";
 import { Sidebar } from "@/components/Sidebar";
 import { getT } from "@/lib/i18n/server";
+import { isOwner } from "@/lib/placement/bank";
 import { requireAdmin } from "@/lib/admin/access";
 import { db } from "@/lib/db";
 
@@ -22,6 +23,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     [
       { href: "/admin/kb", label: t("adm.nav.kb"), icon: "book" as const },
       { href: "/admin/support", label: t("nav.support"), icon: "msg" as const, count: waiting },
+      ...(user.emailVerifiedAt && isOwner(user.email) ? [{ href: "/admin/linked-source", label: "Условие ЕГЭ", icon: "chart" as const }] : []),
       { href: "/admin/class-sync", label: "Связь на уроках", icon: "chart" as const },
     ],
   ];
