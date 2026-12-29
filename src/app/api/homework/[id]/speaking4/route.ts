@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: Context) {
   const query = new URL(request.url).searchParams;
   const taskId = query.get("task"), batchId = query.get("batch") ?? undefined;
   if (!taskId || taskId.length > 100 || (batchId?.length ?? 0) > 100) return reply(400);
-  const scope = await speaking4Scope(db, id, user.id, { taskId, batchId });
+  const scope = await speaking4Scope(db, id, user.id, { taskId, batchId, slot: query.get("slot") ?? undefined });
   return scope ? reply(200, await speaking4State(db, scope)) : reply(404);
 }
 

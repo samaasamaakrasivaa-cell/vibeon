@@ -613,7 +613,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     {work.tasks.map((task, index) => {
       if (focused && focused !== task.id) return null;
       const complete = !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values);
-      const editing = teacher && complete && focused === task.id;
+      const partial = teacher && work.linkedCriteria && !complete && task.type === "image" && task.state !== "returned" &&
+        !task.hasRevision && Object.values(task.ege38Slots ?? {}).some(slot => slot?.attemptKey);
+      const editing = teacher && (complete || partial) && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const essay = supportsMaterialAnswer(task.type) || task.type === "essay" || task.type === "image";
       const ege38 = essay ? task.ege38 : undefined;
@@ -691,7 +693,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const { manual: manuallyAccepted, approved: accepted, rejected } = rowDecision(key);
           const matched = task.keyMatches?.[key] ?? false;
           const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
-          const rowEditing = editing && !(task.keyMatches && (matched || accepted));
+          const rowEditing = editing && (!partial || !!task.ege38Slots?.[key]?.attemptKey) && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
             {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
@@ -743,7 +745,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
               const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
               return <>
-                {editing && slotReview && <div className={styles.reviewStages}>
+                {editing && slotReview?.attemptKey && <div className={styles.reviewStages}>
                   {slotMatches ? <div className={styles.reviewStage}>
                     <div className={styles.actions}>
                       {!slotReady && <button type="button" className={`btn ${slotOpen ? "secondary" : "primary"}`} disabled={!slotReview.attemptKey}
@@ -791,7 +793,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 </div>}
                 {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
                   mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
-                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} slot={key} attemptKey={slotReview.attemptKey}
                   originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
                   languageReady={slotReady} busy={busy}
                   assess={async (condition, conditionBinding, repeats) => {
@@ -901,10 +903,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             change(task, { ...feedback, correct: false }); setOnly(task.id); setConfirm("return"); setMissing([]);
             requestAnimationFrame(() => document.getElementById("homework-decision")?.scrollIntoView({ block: "nearest" }));
           }}>Вернуть упражнение</button>}
-          {!editing && complete && <>
+          {!editing && (complete || partial) && <>
             <button className="btn tinted sm" type="button" onClick={() => open(task)}><Icon name="pencil" size="sm" />Исправить</button>
           </>}
-          {editing && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
+          {editing && complete && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
             if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
           }}>Сохранить черновик проверки</button>}
           {editing && essay && task.prompts.map(({ key }) => <HomeworkThread key={key} taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />)}
