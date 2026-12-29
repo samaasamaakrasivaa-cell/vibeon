@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EgeSourcePicker } from "@/components/ai/EgeSourcePicker";
 import { fileEndpoint, parseSourceId, type SourceCard, type SourceUpload } from "@/lib/ege-source";
 import type { EgeConditionPreview } from "@/lib/ege-condition";
@@ -43,6 +43,7 @@ type Props = {
   teacher: boolean;
   field?: WritingField;
   decisions?: boolean[];
+  restore?: (saved: Language37, explicit?: boolean) => void;
   original: string;
 };
 const labels = ["А1", "А2", "А3", "А5 · Вежливость", "А6 · Стиль"];
@@ -124,7 +125,21 @@ function draftFacts(d?: Draft): Facts37 | undefined {
     organisation: [],
   };
 }
-export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, decisions, original }: Props) {
+export function Ege37Review({
+  endpoint,
+  taskId,
+  batchId,
+  slot,
+  teacher,
+  field,
+  decisions,
+  restore,
+  original,
+}: Props) {
+  const restoreCurrent = useRef(restore);
+  useEffect(() => {
+    restoreCurrent.current = restore;
+  }, [restore]);
   const [open, setOpen] = useState(!teacher),
     [state, setState] = useState<State>(),
     [busy, setBusy] = useState(false),
@@ -175,6 +190,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, d
             notify(
               "Источник изменён или удалён. Заново выберите условие. Предыдущий разбор остался в истории.",
             );
+          if (teacher && value.draft) restoreCurrent.current?.(value.draft.language);
           setLanguage(value.draft?.language);
           setPrompt(value.draft?.prompt);
           const selected = parseSourceId(value.draft?.prompt?.sourceId ?? "");
@@ -385,7 +401,19 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, d
             {scope.body}
             <span>{scope.tail}</span>
           </div>
-          {field && (
+          {outdated && state.draft && restore && (
+            <button
+              type="button"
+              onClick={() => {
+                restore(state.draft!.language, true);
+                setLanguage(state.draft!.language);
+                setFacts(draftFacts(state.draft));
+              }}
+            >
+              Восстановить сохранённые пометки ЕГЭ 37
+            </button>
+          )}
+          {field && editorChanged && (
             <button
               type="button"
               disabled={field.text !== original}

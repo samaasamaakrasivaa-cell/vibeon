@@ -77,9 +77,31 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal(accepted.draft.language.field.spans.length, 1);
   assert.deepEqual(accepted.draft.language.decisions, [true]);
   await teacher.getByLabel("Точная тема А4").waitFor({ timeout: 15000 });
-  const old = await act(assess, "assess");
+  await act(assess, "assess");
   await teacher.getByLabel(/Дескриптор К3/).selectOption("basic");
   const publish = teacher.getByRole("button", { name: "Опубликовать ЕГЭ 37" });
+  const old = await act("Сохранить разбор", "save");
+  const reopen = async () => {
+    await click("ЕГЭ 37 · Личное письмо");
+    await publish.waitFor({ timeout: 10000 });
+    assert(await publish.isEnabled());
+    assert.equal(await teacher.getByText(/Пометки изменились. Возьмите/).count(), 0);
+  };
+  await teacher.reload();
+  await reopen();
+  await teacher.getByText("Принято", { exact: true }).first().waitFor({ timeout: 5000 });
+  await teacher.goto(edit);
+  await reopen();
+  assert.deepEqual((await read(teacher)).draft, old.draft);
+  // An explicit fresh check with a still undecided AI note is a real conflict.
+  await teacher.goto(edit);
+  await click("Проверить ошибки с ИИ");
+  await teacher.getByRole("button", { name: "Принять", exact: true }).first().waitFor({ timeout: 10000 });
+  await click("ЕГЭ 37 · Личное письмо");
+  await teacher.getByText(/Пометки изменились. Возьмите/).waitFor({ timeout: 5000 });
+  assert.equal(await publish.count(), 0);
+  await click("Восстановить сохранённые пометки ЕГЭ 37");
+  await publish.waitFor({ timeout: 5000 });
   assert(await publish.isEnabled());
   await click("Отклонить");
   await teacher.getByText(/Пометки изменились. Возьмите/).waitFor({ timeout: 5000 });
@@ -106,6 +128,10 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal((await post(old.draft.language)).status(), 409);
   await act(assess, "assess");
   await teacher.getByLabel(/Дескриптор К3/).selectOption("basic");
+  await act("Сохранить разбор", "save");
+  await teacher.reload();
+  await reopen();
+  assert.equal(await teacher.getByRole("button", { name: "Отклонить", exact: true }).count(), 0);
   const homework = await student.context().newPage();
   const classroom = "/class/" + lessonId + "?tab=homework&err=0#task-" + taskId;
   const check = (page, url) =>
@@ -132,6 +158,26 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.deepEqual(visible.report.field.spans, []);
   assert.deepEqual(await publishedView(), visible);
   await act(assess, "assess");
+  assert.deepEqual(await read(student), visible);
+  assert.deepEqual(await publishedView(), visible);
+  // A privately edited correction survives a new visit but cannot replace the published report.
+  await teacher.goto(edit);
+  await click("Проверить ошибки с ИИ");
+  await click("Изменить");
+  await teacher.getByLabel("Предлагаемый вариант").fill("I have got");
+  await click("Сохранить пометку");
+  await click("ЕГЭ 37 · Личное письмо");
+  await click("Взять текущие пометки редактора");
+  const revised = await act(confirm, "language");
+  assert.equal(revised.draft.language.field.spans[0].replacement, "I have got");
+  await teacher.reload();
+  await click("ЕГЭ 37 · Личное письмо");
+  await teacher
+    .getByRole("list", { name: "Пометки к ответу" })
+    .getByText(/I have got/)
+    .first()
+    .waitFor({ timeout: 10000 });
+  assert.deepEqual((await read(teacher)).draft.language, revised.draft.language);
   assert.deepEqual(await read(student), visible);
   assert.deepEqual(await publishedView(), visible);
   const latest = await db.answer.findUniqueOrThrow({ where: { id: answer.id } });

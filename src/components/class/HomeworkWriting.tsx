@@ -27,6 +27,7 @@ import {
 import styles from "./HomeworkWriting.module.css";
 
 type Task = WritingView["tasks"][number];
+type PrivateEditor = { field: WritingField; decisions: boolean[] };
 type Criteria = "choose" | "writing" | "speaking";
 const reviewKey = (task: Task) => task.ege38?.attemptKey ?? task.id;
 const labels: Record<string, string> = {
@@ -392,6 +393,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [filter, setFilter] = useState<Record<string, WritingKind | undefined>>({});
   const [colors, setColors] = useState<Record<string, WritingColor>>({});
   const [criteria, setCriteria] = useState<Record<string, Criteria | undefined>>({});
+  // Never include restored exam notes in ordinary feedback, returns or W38 publication.
+  const [privateEditors, setPrivateEditors] = useState<Record<string, PrivateEditor>>({});
+  const touched = useRef(new Set<string>());
   const [acceptedNotes, setAcceptedNotes] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -468,6 +472,45 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   function acceptNote(task: Task, key: string, span: WritingSpan) {
     const attempt = reviewKey(task);
     setAcceptedNotes((before) => ({ ...before, [attempt]: [...(before[attempt] ?? []), noteKey(key, span)] }));
+  }
+  function editorId(task: Task, key: string) {
+    return JSON.stringify([work.id, batchId, task.id, key, task.ege38Slots?.[key]?.attemptKey ?? reviewKey(task), task.values[key]]);
+  }
+  function editorFor(task: Task, key: string, feedback: WritingFeedback) {
+    const id = editorId(task, key);
+    const ordinary = feedback.fields[key] ?? { text: task.values[key], spans: [] };
+    const snapshot = teacher && work.ege37Enabled ? privateEditors[id] : undefined;
+    const field = snapshot?.field ?? ordinary;
+    const decisions = snapshot?.decisions ?? field.spans.map(span => noteIsAccepted(task, key, span));
+    function put(value?: PrivateEditor) {
+      setPrivateEditors(before => {
+        const next = { ...before };
+        if (value) next[id] = value;
+        else delete next[id];
+        return next;
+      });
+    }
+    function restore(saved: { field: WritingField; decisions?: boolean[] }, explicit = false) {
+      if (!teacher || !work.ege37Enabled || saved.field.text !== task.values[key]) return;
+      if (!explicit && (snapshot || touched.current.has(id) || task.draft?.fields[key] || ordinary.text !== task.values[key])) return;
+      put({ field: saved.field, decisions: saved.field.spans.map((_, i) => saved.decisions?.[i] ?? false) });
+    }
+    return {
+      props: { field, decisions, restore },
+      privateMode: !!snapshot,
+      ordinaryMode() { touched.current.add(id); put(); },
+      accept(span: WritingSpan) {
+        touched.current.add(id);
+        if (!snapshot) return acceptNote(task, key, span);
+        put({ field, decisions: field.spans.map((item, i) => item === span || decisions[i]) });
+      },
+      update(next: WritingField) {
+        touched.current.add(id);
+        if (!snapshot) return change(task, { ...feedback, fields: { ...feedback.fields, [key]: next } });
+        const accepted = new Set(field.spans.filter((_, i) => decisions[i]).map(span => noteKey(key, span)));
+        put({ field: next, decisions: next.spans.map(span => accepted.has(noteKey(key, span))) });
+      },
+    };
   }
   function open(task: Task) {
     change(task, { ...draft(task), correct: false });
@@ -579,6 +622,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         count += marked.length;
         return [key, { ...field, spans: [...preserved, ...marked, ...retained] }];
       }));
+      for (const key of Object.keys(fields)) editorFor(task, key, feedback).ordinaryMode();
       change(task, { ...feedback, fields });
       const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
       if (partial) {
@@ -704,6 +748,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const matched = task.keyMatches?.[key] ?? false;
           const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
           const rowEditing = editing && (!partial || !!task.ege38Slots?.[key]?.attemptKey) && !(task.keyMatches && (matched || accepted));
+          const editor = editorFor(task, key, feedback);
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
             {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
@@ -726,11 +771,14 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                     </select>
                   </label>}
                 </div>
-                <FieldEditor field={feedback.fields[key] ?? { text: task.values[key], spans: [] }} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={fieldFilter}
+                {editor.privateMode && <p className={styles.muted}>Пометки ЕГЭ 37 · отдельно от обычной проверки.
+                  <button type="button" className="btn plain sm" onClick={editor.ordinaryMode}>К обычным пометкам</button>
+                </p>}
+                <FieldEditor key={editor.privateMode ? "private37" : "ordinary"} field={editor.props.field} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={editor.privateMode ? undefined : fieldFilter}
                   readOnly={essay}
-                  accept={essay ? (span) => acceptNote(task, key, span) : undefined}
-                  isAccepted={essay ? (span) => noteIsAccepted(task, key, span) : undefined}
-                  update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
+                  accept={essay ? editor.accept : undefined}
+                  isAccepted={essay ? (span) => editor.props.decisions[editor.props.field.spans.indexOf(span)] : undefined}
+                  update={editor.update} />
               </div>}
             </div>}
             {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} keyText={task.keyTexts?.[key] ?? ""} matched={matched} approved={accepted}
@@ -755,7 +803,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
               const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
               return <>
-                {work.ege37Enabled && (editing || !teacher) && originalSlot && <Ege37Review key={slotReview?.attemptKey ?? originalSlot} endpoint={endpoint} taskId={task.id} slot={key} teacher={teacher} field={languageSlot} decisions={languageSlot?.spans.map(span=>noteIsAccepted(task,key,span))} original={originalSlot} batchId={batchId} />}
+                {work.ege37Enabled && (editing || !teacher) && originalSlot && <Ege37Review key={slotReview?.attemptKey ?? originalSlot} endpoint={endpoint} taskId={task.id} slot={key} teacher={teacher} {...editor.props} original={originalSlot} batchId={batchId} />}
                 {editing && (!partial || work.linkedCriteria) && slotReview?.attemptKey && <div className={styles.reviewStages}>
                   {slotMatches ? <div className={styles.reviewStage}>
                     <div className={styles.actions}>
@@ -831,7 +879,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             })()}
           </div>;
         })}
-        {work.ege37Enabled && (editing || !teacher) && task.type === "essay" && originalText && <Ege37Review key={ege38?.attemptKey ?? originalText} endpoint={endpoint} taskId={task.id} slot="text" teacher={teacher} field={languageField} decisions={languageField?.spans.map(span=>noteIsAccepted(task,"text",span))} original={originalText} batchId={batchId} />}
+        {work.ege37Enabled && (editing || !teacher) && task.type === "essay" && originalText && <Ege37Review key={ege38?.attemptKey ?? originalText} endpoint={endpoint} taskId={task.id} slot="text" teacher={teacher} {...editorFor(task, "text", feedback).props} original={originalText} batchId={batchId} />}
         {editing && ege38 && <div className={styles.reviewStages}>
           {languageMatchesOriginal ? <div className={styles.reviewStage}>
             <div className={styles.actions}>
