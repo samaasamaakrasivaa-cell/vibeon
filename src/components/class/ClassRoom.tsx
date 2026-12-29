@@ -2501,7 +2501,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         blocked={!!panel || !!dlg || !!recordingHere || conflict || !!discussionEditor || !!comparison ||
           !["","saved"].includes(shared.state(own))}
         apply={applyInvitation} visible={targetVisible}/>}
-      {teacher && delivery && <DeliveryStatus receipt={delivery} en={en}/>}
+      {teacher && delivery && <DeliveryStatus key={delivery.at} receipt={delivery} en={en} offset={serverClock.current ?? 0}/>}
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         {!d.preview && tab === "homework" && comparison?.lesson === homeworkLessonId && assignedHwIds.has(comparison.taskId) &&
           <HomeworkComparison lessonId={comparison.lesson} taskId={comparison.taskId} generation={comparison.generation ?? generationFor(comparison.taskId, homeworkSid)} en={en}
@@ -4101,15 +4101,35 @@ function StudentChips({ task, members, ansBy, sel, online, onPick }: { task: CTa
 }
 
 
-function DeliveryStatus({receipt:r,en}:{receipt:Receipt;en:boolean}) {
-  const [hidden,setHidden]=useState<Receipt>();
-  useEffect(()=>{
-    const timer=setTimeout(()=>setHidden(r), r.applied===r.total?3000:10000);
-    return ()=>clearTimeout(timer);
-  },[r]);
-  if (hidden===r) return null;
-  return <div role="status" className={styles.delivery}>
-    {en?"Received":"Получено"} {r.delivered}/{r.total} · {en?"Opened":"Открыто"} {r.applied}/{r.total}
-    {r.waiting>0 && (en?" · Waiting for confirmation":" · Ждём подтверждения")}
-  </div>;
+function DeliveryStatus({ receipt: r, en, offset }: { receipt: Receipt; en: boolean; offset: number }) {
+  const [hidden, setHidden] = useState<Receipt>();
+  const [expired, setExpired] = useState(false);
+  const complete = r.applied === r.total;
+  useEffect(() => {
+    if (complete) return;
+    const timer = setTimeout(() => setExpired(true), Math.max(0, r.at + 60_000 - Date.now() - offset));
+    return () => clearTimeout(timer);
+  }, [complete, r.at, offset]);
+  useEffect(() => {
+    const timer = setTimeout(() => setHidden(r), complete ? 3000 : 10000);
+    return () => clearTimeout(timer);
+  }, [r, complete]);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (!expired) return;
+    const timer = setTimeout(() => setClosed(true), 10000);
+    return () => clearTimeout(timer);
+  }, [expired]);
+  if (expired && !complete) return closed ? null : (
+    <div role="status" className={styles.delivery}>
+      {en ? "Timed out. Opening not confirmed" : "Время ожидания истекло. Открытие не подтверждено"} · {r.total - r.applied}/{r.total}
+    </div>
+  );
+  if (hidden === r) return null;
+  return (
+    <div role="status" className={styles.delivery}>
+      {en ? "Received" : "Получено"} {r.delivered}/{r.total} · {en ? "Opened" : "Открыто"} {r.applied}/{r.total}
+      {r.waiting > 0 && (en ? " · Waiting for confirmation" : " · Ждём подтверждения")}
+    </div>
+  );
 }

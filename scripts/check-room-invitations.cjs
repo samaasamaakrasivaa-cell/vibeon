@@ -4,7 +4,7 @@ const { PrismaClient } = require("node:module").createRequire("/app/package.json
 
 // Default run covers the dashboard. Use mode "switch" or "retries" in separate fresh labs.
 module.exports = async ({ teacher, student, lessonId }, mode = "entry") => {
-  assert.ok(["entry", "switch", "retries"].includes(mode));
+  assert.ok(["entry", "switch", "retries", "continuity", "timeout"].includes(mode));
   assert.equal(process.env.AI_PROVIDER, "mock");
   assert.equal(new URL(process.env.DATABASE_URL).pathname, "/agent_test");
   const db = new PrismaClient();
@@ -35,6 +35,12 @@ module.exports = async ({ teacher, student, lessonId }, mode = "entry") => {
       data: { status: "PLANNED", startsAt: new Date(Date.now() - 120000) },
     });
     for (const p of [teacher, student]) await p.setViewportSize({ width: 1360, height: 850 });
+    if (mode === "continuity") {
+      // Same disconnected Chromium network model as check-class-continuity.
+      await student.addInitScript(() =>
+        Object.defineProperty(navigator, "onLine", { get: () => !window.offlineTest }),
+      );
+    }
     const link = "/class/" + lessonId;
     let other;
     if (mode === "switch") {
@@ -103,6 +109,17 @@ module.exports = async ({ teacher, student, lessonId }, mode = "entry") => {
       assert.equal(new URL(student.url()).pathname, "/class/" + other.id);
       assert.equal(await section(student).nth(2).getAttribute("aria-current"), "location");
       assert.notEqual(await input(teacher).inputValue(), "isolated");
+      await student.evaluate(() => {
+        const elem = document.createElement("dialog");
+        elem.id = "blocking-dialog";
+        elem.open = true;
+        elem.textContent = "In progress";
+        document.body.append(elem);
+      });
+      await accept.click({ timeout: 7000 });
+      await student.getByText("Сначала завершите сохранение", { exact: false }).first().waitFor({ timeout: 6000 });
+      assert.equal(new URL(student.url()).pathname, "/class/" + other.id);
+      await student.evaluate(() => document.getElementById("blocking-dialog").remove());
       await accept.click({ timeout: 7000 });
     } else if (mode === "retries") {
       await student.context().setOffline(true);
@@ -111,6 +128,26 @@ module.exports = async ({ teacher, student, lessonId }, mode = "entry") => {
       assert.equal(new URL(student.url()).pathname, "/student");
       await student.context().setOffline(false);
       await student.reload();
+    } else if (mode === "continuity") {
+      await here.click();
+    } else if (mode === "timeout") {
+      await student.goto("about:blank");
+      const start = Date.now();
+      await show();
+      await teacher
+        .getByText(/Открыто 0\/1/)
+        .first()
+        .waitFor({ timeout: 5000 });
+      await teacher
+        .getByText(/Время ожидания истекло/)
+        .first()
+        .waitFor({ timeout: 68000 });
+      assert.ok(Date.now() - start >= 59000);
+      assert.equal(await teacher.getByText(/Открыто 1\/1/).count(), 0);
+      await student.goto("/student");
+      await student.waitForTimeout(3000);
+      assert.equal(new URL(student.url()).pathname, "/student");
+      return;
     } else await show();
     await student.waitForURL("**/class/" + lessonId + "**", { timeout: 34000 });
     await input(student).waitFor({ timeout: 13000 });
@@ -120,6 +157,67 @@ module.exports = async ({ teacher, student, lessonId }, mode = "entry") => {
       .waitFor({ timeout: 12000 });
     await pupil("в классе").waitFor({ timeout: 14000 });
     assert.equal(await teacher.locator('.cls-person.on[title$="в классе"]:not([title*="(вы)"])').count(), 1);
+    if (mode === "continuity") {
+      const marker = await student.evaluate(() => (window.checkPage = Math.random()));
+      const first = "online-" + crypto.randomUUID().slice(0, 8);
+      const pending = "pending-" + crypto.randomUUID().slice(0, 8);
+      const note = "note-" + crypto.randomUUID().slice(0, 8);
+      const read = (value) =>
+        teacher.waitForFunction((v) => document.querySelector("#task-roomGap input.tk-gap")?.value === v, value, {
+          timeout: 16000,
+        });
+      await input(student).fill(first);
+      await read(first);
+      let successful = 0;
+      student.on("response", (res) => {
+        const req = res.request();
+        if (
+          res.ok() &&
+          res.url().endsWith("/act") &&
+          req.method() === "POST" &&
+          req.postDataJSON()?.type === "answer" &&
+          req.postData()?.includes(pending)
+        )
+          successful++;
+      });
+      await student.context().setOffline(true);
+      try {
+        await student.evaluate(() => {
+          window.offlineTest = true;
+          window.dispatchEvent(new Event("offline"));
+        });
+        await input(student).fill(pending);
+        await student.waitForTimeout(2800);
+        assert.equal(await input(student).inputValue(), pending);
+        assert.equal(await input(teacher).inputValue(), first);
+      } finally {
+        await student.context().setOffline(false);
+      }
+      await student.evaluate(() => {
+        window.offlineTest = false;
+        window.dispatchEvent(new Event("online"));
+      });
+      await read(pending);
+      await input(student).blur();
+      await section(student).nth(2).click();
+      await show();
+      await input(student).waitFor({ timeout: 10000 });
+      await teacher.locator("#cls-snote textarea").fill(note);
+      await student.waitForFunction((v) => document.querySelector("#cls-snote textarea")?.value === v, note, {
+        timeout: 12000,
+      });
+      await student.waitForTimeout(5400);
+      assert.equal(await student.evaluate(() => window.checkPage), marker);
+      assert.equal(await input(student).inputValue(), pending);
+      assert.equal((await lesson()).studentNote, note);
+      const rows = await db.answer.findMany({
+        where: { lessonInstanceId: lessonId, studentId, taskId: "roomGap" },
+      });
+      assert.equal(rows.length, 1);
+      assert.ok(JSON.stringify(rows[0].payload).includes(pending));
+      assert.equal(successful, 1);
+      return;
+    }
     await section(student).nth(2).click();
     await here.waitFor({ timeout: 7000 });
     await student.waitForTimeout(5500);
@@ -142,6 +240,18 @@ module.exports = async ({ teacher, student, lessonId }, mode = "entry") => {
     await input(teacher).waitFor({ timeout: 6000 });
     await student.waitForTimeout(1500);
     assert.ok(await db.answer.count({ where: { lessonInstanceId: lessonId, studentId, taskId: "roomGap" } }));
+    if (mode === "entry") {
+      // Keep the socket alive, but stop returning an authenticated trace.
+      const pattern = "**/api/class/*/template*";
+      const pause = (route) => route.abort();
+      await student.route(pattern, pause);
+      await pupil("в классе").waitFor({ state: "hidden", timeout: 26000 });
+      await pupil("на платформе").waitFor({ timeout: 5500 });
+      await student.unroute(pattern, pause);
+      await student.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await pupil("в классе").waitFor({ timeout: 12000 });
+      assert.equal(await input(student).inputValue(), "typing");
+    }
   } finally {
     await db.$disconnect();
   }

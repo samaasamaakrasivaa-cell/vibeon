@@ -113,23 +113,62 @@ module.exports = async ({ teacher, student, lessonId }) => {
         .invitation;
     assert.equal((await resolve(student)).lesson, lessonId);
     assert.equal((await resolve(other)).lesson, second.id);
-    await Promise.all([
-      student.goto("/class/" + lessonId + "?tab=lesson"),
-      other.goto("/class/" + second.id + "?tab=lesson"),
-    ]);
+    // The stock pair gateway reserves encoded assets (including the
+    // dynamic class JS chunk) for the original two accounts. Keep it intact.
+    // The additional logged-in browser exercises only the authorized public
+    // SSE and HTTP contract. Never synthesize a DOM-applied acknowledgement.
+    await student.goto("/class/" + lessonId + "?tab=lesson");
+    await other.evaluate((id) => {
+      window.liveForTest = new EventSource("/api/class/" + id + "/events");
+      window.liveForTest.addEventListener("room", (e) => {
+        window.traceForTest = JSON.parse(e.data).trace;
+      });
+      window.liveForTest.addEventListener("live", (e) => {
+        window.pointerForTest = JSON.parse(e.data).spotlight?.taskId;
+      });
+    }, second.id);
+    await other.waitForFunction(() => !!window.traceForTest, null, { timeout: 10000 });
+    const confirm = async () =>
+      other.evaluate(async (id) => {
+        const res = await fetch("/api/class/" + id + "/template", {
+          headers: { "X-Room-Trace": window.traceForTest, "X-Class-State": "initial" },
+        });
+        return res.status;
+      }, second.id);
+    assert.equal(await confirm(), 200);
     await teacher.waitForFunction(
       () => document.querySelectorAll('.cls-person.on:not([title*="(вы)"])').length === 2,
       null,
-      { timeout: 16000 },
+      { timeout: 13000 },
     );
     await show();
-    await Promise.all([input(student).waitFor({ timeout: 12000 }), input(other).waitFor({ timeout: 12000 })]);
+    await other.waitForFunction(() => window.pointerForTest === "roomGap", null, { timeout: 6000 });
+    await input(student).waitFor({ timeout: 12000 });
     await teacher
-      .getByText(/Открыто 2\/2/)
+      .getByText(/Открыто 1\/2/)
       .first()
       .waitFor({ timeout: 12000 });
-    await Promise.all([input(student).fill("first"), input(other).fill("second")]);
-    await Promise.all([input(student).blur(), input(other).blur()]);
+    assert.equal(await teacher.getByText(/Открыто 2\/2/).count(), 0);
+    const write = student.waitForRequest(
+      (r) => r.url().endsWith("/act") && r.method() === "POST" && r.postDataJSON()?.type === "answer",
+    );
+    await input(student).fill("first");
+    const body = (await write).postDataJSON();
+    assert.equal(body.taskId, "roomGap");
+    assert.ok(JSON.stringify(body.value).includes("first"));
+    const value = JSON.parse(JSON.stringify(body.value).replace("first", "second"));
+    const result = await other.request.post("/api/class/" + second.id + "/act", {
+      data: {
+        type: "answer",
+        taskId: "roomGap",
+        key: body.key,
+        value,
+        generation: body.generation,
+        taskRevision: body.taskRevision,
+      },
+    });
+    assert.equal(result.status(), 200);
+    await input(student).blur();
     await student.waitForTimeout(2200);
     const saved = async (lessonInstanceId, studentId) =>
       JSON.stringify(
