@@ -150,6 +150,7 @@ export type ClassData = {
   writingCards?: Record<string, Record<string, {
     comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report; speaking4Slots?: Record<string, Speaking4Report>;
   }>>;
+  linkedCriteria?: boolean;
   writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
@@ -1028,6 +1029,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   useEffect(() => () => reconnectCheck.current?.abort(), [lessonStamp]);
   const { connected, send: liveSend, reconcile, serverClock } = useLive(d.id, room.report, onEvent, () => {
     void recoverTeacherAnswers(true);
+    if(!teacher && d.ege37Enabled)window.dispatchEvent(new CustomEvent("ege37-refresh",{detail:d.homeworkLessonId??d.id}));
     checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
       // An RSC response from a different build can cause Next to replace
@@ -2204,7 +2206,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const freshPublication = d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0);
         const speaking4 = freshPublication ? writingCard?.speaking4 : undefined;
         const speaking4Slots = freshPublication ? writingCard?.speaking4Slots : undefined;
-        const publishedLetter = d.ege37Enabled && !d.preview && !teacher && freshPublication &&
+        const publishedLetter = d.ege37Enabled && !teacher && freshPublication &&
           assignedHwIds.has(task.id) && criteriaWriting(task) && Object.entries(writingValues(task, answer)).map(([slot, original]) =>
             original.trim() ? <Ege37Review key={JSON.stringify([writingLessonId, task.id, slot, generationFor(task.id, sid ?? own), d.writingSnapshotAt])}
               teacher={false} endpoint={`/api/homework/${writingLessonId}`} taskId={task.id} slot={slot} original={original} /> : null);
@@ -2425,7 +2427,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <LessonWriting key={sid} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
               publication={d.writingHints?.[annotationKey]} signal={writingSignals[annotationKey]} preview={d.preview}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
-          {annotateDraft && teacher && criteriaWriting(task) && writingComplete(writingValues(task, answer)) &&
+          {teacher && criteriaWriting(task) && ((annotateDraft && writingComplete(writingValues(task, answer))) ||
+            ((d.linkedCriteria || d.ege37Enabled) && writing && task.type === "image" && assignedHwIds.has(task.id) && (!gTeacher || sid) &&
+             !returnedHomework.has(task.id) && !writingComplete(writingValues(task, answer)) &&
+             Object.values(writingValues(task, answer)).some(value => value.trim()))) &&
             <Link className="small mt-2 inline-block" prefetch={false}
               href={`/homework/${writingLessonId}?${new URLSearchParams({ edit: task.id, historyFrom: d.homeworkHistoryFrom ?? d.id })}`}>
               Открыть проверку по критериям

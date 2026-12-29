@@ -62,6 +62,7 @@ Kim`;
     teacher.request.post(base + "ege37", {
       data: {
         action: "publish",
+        language: latest.draft.language,
         attempt: latest.attempt,
         previous: latest.previous,
         slot: "text",

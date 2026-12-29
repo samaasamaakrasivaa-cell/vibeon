@@ -133,7 +133,7 @@ export function savedHomeworkDone(data: NonNullable<Awaited<ReturnType<typeof lo
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
   const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey, batch } = data;
   return {
-    ege37Enabled: process.env.EGE_WRITING_37 === "1", id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
+    ege37Enabled: process.env.EGE_WRITING_37 === "1", linkedCriteria: process.env.EGE_LINKED_SOURCE === "1", id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
     outstanding: data.assigned.filter((task) => priorityState(lesson.live,task.id,work.history?.[task.id]?.length??0).priority==="essential" && (savedHomeworkDone(data, task) === false ||
       work.exercises[task.id]?.state === "returned")).map(({ id }) => id),
@@ -213,7 +213,10 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const slot = task && criteriaSlot(task, command.slot);
         if (!task || !criteriaWriting(task) || !slot) return { status: 404 } as const;
         const early = answerById.get(task.id);
-        if (isHomeworkDraft(early?.payload) && !teacherCanGradeWriting(task, early?.payload)) return { status: 409 } as const;
+        const partialSlot = process.env.EGE_LINKED_SOURCE === "1" && task.type === "image" &&
+          !work.exercises[task.id]?.revision && work.exercises[task.id]?.state !== "returned" &&
+          !writingComplete(writingValues(task, early?.payload)) && !!ege38Source(work, task, early, slot);
+        if (isHomeworkDraft(early?.payload) && !teacherCanGradeWriting(task, early?.payload) && !partialSlot) return { status: 409 } as const;
         const key = answerFor(task.id);
         if (command.type === "publishLanguage")
           await tx.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId" = ${key.lessonInstanceId}

@@ -421,6 +421,15 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const endpoint = `/api/homework/${work.id}`;
   const batchId = work.batchId;
   useEffect(() => {
+    if (teacher || !work.ege37Enabled) return;
+    // Standalone homework has no classroom connection or presence.
+    const events = new EventSource(endpoint + "/ege37/events");
+    const wake = () => window.dispatchEvent(new CustomEvent("ege37-refresh", {detail: work.id}));
+    events.onopen = wake;
+    events.addEventListener("change", wake);
+    return () => events.close();
+  }, [teacher, work.ege37Enabled, work.id, endpoint]);
+  useEffect(() => {
     let active: AbortController | undefined;
     function refreshPublished(event: Event) {
       const lessonId = (event as CustomEvent<{ lessonId?: string }>).detail?.lessonId;
@@ -614,7 +623,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     {work.tasks.map((task, index) => {
       if (focused && focused !== task.id) return null;
       const complete = !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values);
-      const editing = teacher && complete && focused === task.id;
+      const partial = teacher && (work.linkedCriteria || work.ege37Enabled) && !complete && task.type === "image" && task.state !== "returned" &&
+        !task.hasRevision && Object.values(task.ege38Slots ?? {}).some(slot => slot?.attemptKey);
+      const editing = teacher && (complete || partial) && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const essay = supportsMaterialAnswer(task.type) || task.type === "essay" || task.type === "image";
       const ege38 = essay ? task.ege38 : undefined;
@@ -692,7 +703,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const { manual: manuallyAccepted, approved: accepted, rejected } = rowDecision(key);
           const matched = task.keyMatches?.[key] ?? false;
           const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
-          const rowEditing = editing && !(task.keyMatches && (matched || accepted));
+          const rowEditing = editing && (!partial || !!task.ege38Slots?.[key]?.attemptKey) && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
             {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
@@ -744,8 +755,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
               const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
               return <>
-                {work.ege37Enabled && (editing || !teacher) && originalSlot && <Ege37Review key={slotReview?.attemptKey ?? originalSlot} endpoint={endpoint} taskId={task.id} slot={key} teacher={teacher} field={languageSlot} original={originalSlot} batchId={batchId} />}
-                {editing && slotReview && <div className={styles.reviewStages}>
+                {work.ege37Enabled && (editing || !teacher) && originalSlot && <Ege37Review key={slotReview?.attemptKey ?? originalSlot} endpoint={endpoint} taskId={task.id} slot={key} teacher={teacher} field={languageSlot} decisions={languageSlot?.spans.map(span=>noteIsAccepted(task,key,span))} original={originalSlot} batchId={batchId} />}
+                {editing && (!partial || work.linkedCriteria) && slotReview?.attemptKey && <div className={styles.reviewStages}>
                   {slotMatches ? <div className={styles.reviewStage}>
                     <div className={styles.actions}>
                       {!slotReady && <button type="button" className={`btn ${slotOpen ? "secondary" : "primary"}`} disabled={!slotReview.attemptKey}
@@ -820,7 +831,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             })()}
           </div>;
         })}
-        {work.ege37Enabled && (editing || !teacher) && task.type === "essay" && originalText && <Ege37Review key={ege38?.attemptKey ?? originalText} endpoint={endpoint} taskId={task.id} slot="text" teacher={teacher} field={languageField} original={originalText} batchId={batchId} />}
+        {work.ege37Enabled && (editing || !teacher) && task.type === "essay" && originalText && <Ege37Review key={ege38?.attemptKey ?? originalText} endpoint={endpoint} taskId={task.id} slot="text" teacher={teacher} field={languageField} decisions={languageField?.spans.map(span=>noteIsAccepted(task,"text",span))} original={originalText} batchId={batchId} />}
         {editing && ege38 && <div className={styles.reviewStages}>
           {languageMatchesOriginal ? <div className={styles.reviewStage}>
             <div className={styles.actions}>
@@ -904,10 +915,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             change(task, { ...feedback, correct: false }); setOnly(task.id); setConfirm("return"); setMissing([]);
             requestAnimationFrame(() => document.getElementById("homework-decision")?.scrollIntoView({ block: "nearest" }));
           }}>Вернуть упражнение</button>}
-          {!editing && complete && <>
+          {!editing && (complete || partial) && <>
             <button className="btn tinted sm" type="button" onClick={() => open(task)}><Icon name="pencil" size="sm" />Исправить</button>
           </>}
-          {editing && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
+          {editing && complete && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
             if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
           }}>Сохранить черновик проверки</button>}
           {editing && essay && task.prompts.map(({ key }) => <HomeworkThread key={key} taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />)}

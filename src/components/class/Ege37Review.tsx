@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { EgeSourcePicker } from "@/components/ai/EgeSourcePicker";
 import { fileEndpoint, parseSourceId, type SourceCard, type SourceUpload } from "@/lib/ege-source";
 import type { EgeConditionPreview } from "@/lib/ege-condition";
-import type { WritingField } from "@/lib/homework-writing";
+import { writingField, type WritingField } from "@/lib/homework-writing";
 import {
   assess37,
   crossing37,
@@ -42,6 +42,7 @@ type Props = {
   slot: string;
   teacher: boolean;
   field?: WritingField;
+  decisions?: boolean[];
   original: string;
 };
 const labels = ["А1", "А2", "А3", "А5 · Вежливость", "А6 · Стиль"];
@@ -123,7 +124,7 @@ function draftFacts(d?: Draft): Facts37 | undefined {
     organisation: [],
   };
 }
-export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, original }: Props) {
+export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, decisions, original }: Props) {
   const [open, setOpen] = useState(!teacher),
     [state, setState] = useState<State>(),
     [busy, setBusy] = useState(false),
@@ -135,10 +136,30 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
   const [range, setRange] = useState({ start: 0, end: 0 });
   const query = new URLSearchParams({ taskId, slot, ...(batchId ? { batchId } : {}) }).toString();
   const api = endpoint + "/ege37";
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    if (teacher) return;
+    const wake = (event: Event) => {
+      if (
+        event.type === "ege37-refresh" &&
+        endpoint !== "/api/homework/" + (event as CustomEvent<string>).detail
+      )
+        return;
+      refresh((n) => n + 1);
+    };
+    window.addEventListener("ege37-refresh", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("pageshow", wake);
+    return () => {
+      window.removeEventListener("ege37-refresh", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("pageshow", wake);
+    };
+  }, [teacher, endpoint]);
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void fetch(api + "?" + query, { cache: "no-store" })
+    void fetch(api + "?" + query + (teacher ? "" : "&view=published"), { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw Error();
         const value: State = await r.json();
@@ -161,12 +182,13 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
         setFacts(draftFacts(value.draft));
       })
       .catch(() => {
+        if (active && !teacher) setState(undefined);
         if (active && teacher) notify("Ответ недоступен. Обновите страницу.");
       });
     return () => {
       active = false;
     };
-  }, [open, api, query, teacher]);
+  }, [open, api, query, teacher, revision]);
   if (!teacher) {
     const r = state?.report;
     if (!r || r.field.text !== original) return null;
@@ -195,11 +217,17 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
         ЕГЭ 37 · Личное письмо
       </button>
     );
-  const lang = language ?? languageFor(field ?? { text: original, spans: [] });
+  const currentLanguage = { ...languageFor(field ?? { text: original, spans: [] }), decisions };
+  const lang = language ?? currentLanguage;
   const scope = scope37(lang);
   const crossing = crossing37(original, scope);
-  const outdated = field && field.text !== original;
-  const saved = !!state?.draft && JSON.stringify(lang) === JSON.stringify(state.draft.language);
+  const editorChanged =
+    !!field &&
+    (JSON.stringify(writingField.safeParse(field).data) !==
+      JSON.stringify(writingField.safeParse(lang.field).data) ||
+      JSON.stringify(decisions ?? []) !== JSON.stringify(lang.decisions ?? []));
+  const outdated = editorChanged || (field && field.text !== original);
+  const saved = !outdated && !!state?.draft && JSON.stringify(lang) === JSON.stringify(state.draft.language);
   const ready = saved && !!prompt && prompt37.safeParse(prompt).success;
   const reviewed =
     ready && !!state?.draft?.prompt && JSON.stringify(prompt) === JSON.stringify(state.draft.prompt);
@@ -261,7 +289,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
     }
   }
   async function act(action: "language" | "assess" | "manual" | "save" | "publish") {
-    if (!state) return;
+    if (!state || outdated || (action !== "language" && !saved)) return;
     if (action === "publish" && !window.confirm("Опубликовать проверенные пометки и оценку ученику?")) return;
     setBusy(true);
     notify("");
@@ -281,7 +309,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
             ? { language: lang }
             : action === "assess" || action === "manual"
               ? { prompt }
-              : { facts }),
+              : { facts, ...(action === "publish" ? { language: lang } : {}) }),
         }),
       });
       if (!r.ok) {
@@ -327,7 +355,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
           <legend>1. Сверьте оригинал и пометки</legend>
           {outdated && (
             <p role="alert">
-              Верните исходный текст в редакторе. Изменённый ответ нельзя использовать для проверки.
+              {field?.text !== original
+                ? "Верните исходный текст в редакторе. Изменённый ответ нельзя использовать для проверки."
+                : "Пометки изменились. Возьмите текущие пометки, подтвердите их и повторите оценку."}
             </p>
           )}
           <p>
@@ -348,7 +378,10 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
             <button
               type="button"
               disabled={field.text !== original}
-              onClick={() => setLanguage(languageFor(field))}
+              onClick={() => {
+                setLanguage(currentLanguage);
+                setFacts(undefined);
+              }}
             >
               Взять текущие пометки редактора
             </button>

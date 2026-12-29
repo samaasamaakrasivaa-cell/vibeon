@@ -130,6 +130,7 @@ const interval = z.object({
 });
 const languageBase = z.object({
   field: writingField,
+  decisions: z.array(z.boolean()).max(400).optional(),
   groups: z
     .array(
       z.object({

@@ -3,13 +3,24 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { publishHomeworkChange } from "@/lib/homework-events";
+import { publish as signal } from "@/lib/live/bus";
 import { rateLimit } from "@/lib/rate-limit";
 import { boundedBody } from "@/lib/homework-condition-body";
 import { loadWritingHomework, writingEgeConditionScope } from "@/lib/homework-writing-server";
 import { criteriaSlot, writingValues } from "@/lib/homework-writing";
 import { ege38Source } from "@/lib/homework-writing-publication";
 import { conditionCards, linkedSource, sourceDetails, hasVerifiedFiles } from "@/lib/ege-condition-server";
-import { unresolved37, signs37, assess37, profile, prompt37, language37, facts37, scope37 } from "@/lib/ege37";
+import {
+  unresolved37,
+  signs37,
+  assess37,
+  profile,
+  prompt37,
+  language37,
+  facts37,
+  scope37,
+} from "@/lib/ege37";
 import { propose37 } from "@/lib/ege37-server";
 
 type Context = { params: Promise<{ id: string }> };
@@ -33,6 +44,7 @@ async function context(
   id: string,
   user: User,
   input: z.infer<typeof selection>,
+  publishedOnly = false,
 ) {
   const data = await loadWritingHomework(client, id, user, input);
   const task = data?.tasks.find((t) => t.id === input.taskId);
@@ -63,7 +75,7 @@ async function context(
     compareGroup: attempt,
   };
   const latest = await client.aiReview.findFirst({
-    where: { ...where, ...(user.role === "STUDENT" ? { status: "published" } : {}) },
+    where: { ...where, ...(publishedOnly || user.role === "STUDENT" ? { status: "published" } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
   return { data, where, attempt, latest, original: writingValues(task, answer.payload)[input.slot] };
@@ -73,10 +85,11 @@ export async function GET(req: Request, { params }: Context) {
   const user = await getSessionUser();
   const parsed = selection.safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!user || !parsed.success) return reply(403);
-  const ctx = await context(db, (await params).id, user, parsed.data);
+  const publishedOnly = user.role === "STUDENT" || new URL(req.url).searchParams.get("view") === "published";
+  const ctx = await context(db, (await params).id, user, parsed.data, publishedOnly);
   if (!ctx) return reply(404);
   const { latest, attempt, data } = ctx;
-  if (user.role === "STUDENT") return reply(200, { report: latest?.final });
+  if (publishedOnly) return reply(200, { report: latest?.final });
   const scope = await writingEgeConditionScope(db, data, parsed.data.taskId, parsed.data.slot);
   if (!scope) return reply(404);
   const cards = await conditionCards(db, scope);
@@ -148,6 +161,8 @@ export async function POST(req: Request, { params }: Context) {
     facts = undefined;
   }
   const publish = action === "publish";
+  if (publish && (!input.language || JSON.stringify(input.language) !== JSON.stringify(language)))
+    return reply(409);
   const draft = { language, prompt, facts: prompt ? facts : undefined };
   let score: ReturnType<typeof assess37> | undefined;
   try {
@@ -155,9 +170,15 @@ export async function POST(req: Request, { params }: Context) {
   } catch {
     return reply(422);
   }
-  if (publish && score?.reason !== "SHORT" && (!facts || unresolved37(facts, score).length)) return reply(422);
+  if (publish && score?.reason !== "SHORT" && (!facts || unresolved37(facts, score).length))
+    return reply(422);
   const accessible = facts && {
-    aspects: facts.aspects.map((a, i) => ({ sign: signs37(facts!)[i], quote: a.quote, why: a.why, fix: a.fix })),
+    aspects: facts.aspects.map((a, i) => ({
+      sign: signs37(facts!)[i],
+      quote: a.quote,
+      why: a.why,
+      fix: a.fix,
+    })),
     questions: facts.questions.map((q, i) => ({
       quote: q.quote,
       accepted: score && "counted" in score ? score.counted[i] : false,
@@ -179,7 +200,7 @@ export async function POST(req: Request, { params }: Context) {
         field: language.field,
       }
     : undefined;
-  return db.$transaction(
+  const response = await db.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${id} FOR UPDATE`;
       const ctx = await load(tx);
@@ -198,4 +219,11 @@ export async function POST(req: Request, { params }: Context) {
     },
     { isolationLevel: "Serializable" },
   );
+  if (publish && response.ok) {
+    // A failed wake-up must not turn a committed publication into a retry.
+    const learner = current.data.lesson.student?.user?.id;
+    if (learner) signal(`ege37:${id}:${learner}`, "change", {});
+    await publishHomeworkChange(id, false).catch(() => undefined);
+  }
+  return response;
 }
