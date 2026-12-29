@@ -29,6 +29,9 @@ export function ActivityPing({ cls = false, presence = false }: { cls?: boolean;
       last = Date.now();
       void fetch("/api/activity", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ presence: true }),
+      }).then(async r => {
+        const id = r.ok && (await r.json()).invite;
+        if (id) window.dispatchEvent(new CustomEvent("class-invite", {detail:id}));
       }).catch(() => {});
     };
     heartbeat();

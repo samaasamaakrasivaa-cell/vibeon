@@ -1,3 +1,4 @@
+import { ClassInvite } from "@/components/class/ClassInvite";
 import { AppHeader } from "@/components/AppHeader";
 import { ActivityPing } from "@/components/ActivityPing";
 import { Sidebar } from "@/components/Sidebar";
@@ -10,7 +11,7 @@ import { db } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
-  const { t } = await getT();
+  const { t, lang } = await getT();
   const user = await requireUser("STUDENT");
   const [unread, msgs, answers, bills, me, help] = await Promise.all([
     db.notification.count({ where: { userId: user.id, readAt: null } }),
@@ -37,6 +38,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
 
   return (
     <>
+      <ClassInvite en={lang==="en"}/>
       <ActivityPing presence />
       <AppHeader subtitle={t("ws.student")} user={{ ...user, avatar: me ? { id: me.id, avatar: me.avatar, crown: me.awards.length > 0 } : undefined }} homeHref="/student" profileHref="/student/profile" cabinet="student" />
       <div className="shell student-shell">

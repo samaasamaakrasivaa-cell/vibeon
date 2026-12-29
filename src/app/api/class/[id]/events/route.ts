@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { classAccess } from "@/lib/live/access";
-import { join, leave, online, publish, roomChannel, subscribe } from "@/lib/live/bus";
+import { join, leave, confirmed, publish, roomChannel, subscribe } from "@/lib/live/bus";
 import type { LessonFinishedEvent } from "@/lib/live/lesson-session";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const channel = roomChannel(acc.host.id);
   const enc = new TextEncoder();
   const trace = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-  const conn = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const conn = trace;
   let cleanup = () => {};
   const stream = new ReadableStream({
     start(ctrl) {
@@ -35,6 +35,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           const retry = data as { payload?: Record<string, unknown> };
           if (retry.payload) data = { ...retry, payload: publicLearnerAnswer(retry.payload) };
         }
+        if (event === "delivery" && acc.role !== "teacher") return;
         if (event === "classPositionRequest" && acc.role !== "student") return;
         if (event === "chatRead") {
           const { reader, sender } = data as { reader?: string; sender?: string };
@@ -75,13 +76,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       journal(acc.host.id, user.id, acc.role, "open", 0, 200, trace);
       send("room", { channel, now: opened, trace });
       join(ch, user.id, conn);
-      publish(ch, "presence", { online: online(ch) });
+      publish(ch, "presence", { online: confirmed(ch) });
       if (acc.role === "teacher") publish(ch, "classPositionRequest", {});
       void sendPlatformPresence();
       // раз в 20 секунд — пинг; заодно напоминаем всем, кто в классе (если чьё-то событие о входе потерялось)
       let lastPing = opened;
       const ping = setInterval(() => {
-        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: online(ch) }); void sendPlatformPresence();
+        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: confirmed(ch) }); void sendPlatformPresence();
           if (Date.now() - lastPing > 26000) journal(acc.host.id, user.id, acc.role, "heartbeat", Date.now() - lastPing, 0, trace);
           lastPing = Date.now();
         } catch {
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         }
       }, 20000);
       // закрыть соединение — один раз (обрыв и отмена потока приходят оба)
-      cleanup = () => { if (done) return; done = true; journal(acc.host.id, user.id, acc.role, "close", Date.now() - opened, 0, trace); clearInterval(ping); unsub(); unsubMeeting(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
+      cleanup = () => { if (done) return; done = true; journal(acc.host.id, user.id, acc.role, "close", Date.now() - opened, 0, trace); clearInterval(ping); unsub(); unsubMeeting(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: confirmed(ch) }); };
       const abort = () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } };
       req.signal.addEventListener("abort", abort, { once: true });
       if (req.signal.aborted) abort();

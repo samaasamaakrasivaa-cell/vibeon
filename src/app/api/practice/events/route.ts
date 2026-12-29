@@ -11,6 +11,10 @@ export async function GET(req:Request) {
       const enc = new TextEncoder();
       const push = (value:string) => controller.enqueue(enc.encode(value));
       const remove = subscribe("practice:"+user.id,(event,data) => {
+        if (event === "door") {
+          push("event: door\ndata: "+JSON.stringify({ id:(data as {id:string}).id })+"\n\n");
+          return;
+        }
         if (event !== "meeting") return;
         const {readyId,endedId} = data as {readyId?:string;endedId?:string};
         push("data: " + JSON.stringify({readyId,endedId}) + "\n\n");

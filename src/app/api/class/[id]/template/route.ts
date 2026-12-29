@@ -1,3 +1,5 @@
+import { confirmed, confirmStream } from "@/lib/live/bus";
+import { receipt, invitationId } from "@/lib/live/delivery";
 import { clientJournal } from "@/lib/live/journal";
 import { getSessionUser } from "@/lib/auth/session";
 import { classAccess } from "@/lib/live/access";
@@ -15,5 +17,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const preview = access.role === "teacher" && new URL(req.url).searchParams.get("preview") === "student";
   if (!preview) clientJournal(access.host.id, user.id, access.role, req.headers.get("X-Class-Diagnostics"));
   const state = await loadMaterialRevision(access, preview, preview ? null : req.headers.get("X-Class-State"));
-  return state ? Response.json(state, { headers }) : new Response(null, { status: 409, headers });
+  const ch = "class:" + access.host.id;
+  if (state && !preview) confirmStream(ch, user.id, req.headers.get("X-Room-Trace"));
+  const extra = preview ? {} : { presence: confirmed(ch),
+    ...(access.role === "teacher" ? { delivery: receipt(access.host.id) } : { invite: invitationId(user.id) }) };
+  return state ? Response.json({...state,...extra}, { headers }) : new Response(null, { status: 409, headers });
 }
