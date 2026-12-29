@@ -34,6 +34,7 @@ export const facts37 = z.object({
     .optional(),
   descriptor: z.enum(["basic", "review"]).optional(),
   descriptorReason: z.string().max(800).optional(),
+  noBoundaryRequest: z.string().max(800).optional(),
   word141: z.enum(["include", "exclude"]).optional(),
   organisation: z.array(statement.extend({ group: nonempty })).max(40),
 });
@@ -58,7 +59,7 @@ export const prompt37 = z
         message: "Проверьте имя, три запроса, инструкцию после письма, тему вопросов и объём.",
       });
     if (p.parts.some((parts, i) => parts.some((part) => !p.incoming[i].includes(part)))) return fail();
-    if (ambiguous37(p.original, p.incoming) && !p.checked) return fail();
+    if (ambiguous37(p.original, p.incoming, p.parts) && !p.checked) return fail();
     let at = p.original.indexOf(p.recipient);
     if (at < 0) return fail();
     for (const part of [...p.incoming, p.instruction]) {
@@ -88,20 +89,26 @@ function candidates(original: string) {
   return Array.from(body.matchAll(/[^.!?\n]+(?:[.!?]|$)/gmu), (m) => m[0].trim()).filter(
     (line) =>
       line.endsWith("?") ||
-      /\b(?:tell me|let me know|wonder|would like to know|want to know|describe|explain|write (?:to me )?about|interested in knowing)\b/iu.test(
+      /\b(?:curious (?:about|to know)|tell me|let me know|wonder|would like to know|want to know|describe|explain|write (?:to me )?about|interested in knowing)\b/iu.test(
         line,
       ),
   );
 }
-export function ambiguous37(original: string, incoming: string[]) {
+export function ambiguous37(original: string, incoming: string[], parts?: string[][]) {
   const all = candidates(original);
   return (
-    all.length !== 3 || all.some((q, i) => q !== incoming[i] || !q.endsWith("?") || subrequests37(q).length > 1)
+    (parts && JSON.stringify(parts) !== JSON.stringify(incoming.map(subrequests37))) ||
+    all.length !== 3 ||
+    all.some((q, i) => q !== incoming[i] || !q.endsWith("?") || subrequests37(q).length > 1)
   );
 }
 export function extract37(original: string, sourceId: string, sourceRevision: string): Prompt37 {
   const instruction = original.match(/[^.!?\n]*\b(?:3|three)\s+questions\b[^.!?\n]*/i)?.[0].trim() ?? "";
-  const qs = candidates(original);
+  const all = candidates(original);
+  const substantive = all.filter(
+    (q) => !/^(how are you|how is it going|how are things|who knows)\?$/i.test(q),
+  );
+  const qs = substantive.length === 3 ? substantive : all;
   const incoming = qs.length === 3 ? qs : ["", "", ""];
   return {
     original,
@@ -116,7 +123,11 @@ export function extract37(original: string, sourceId: string, sourceRevision: st
   };
 }
 const reason = z.enum(["service", "address", "quote", "padding"]);
-const interval = z.object({ start: z.number().int().nonnegative(), end: z.number().int().positive(), reason });
+const interval = z.object({
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  reason,
+});
 const languageBase = z.object({
   field: writingField,
   groups: z
@@ -239,15 +250,66 @@ export function scope37({ field: { text }, exclusions, header }: Language37) {
     tail: chars.slice(end).join(""),
   };
 }
-export function locate37(text: string, quote: string, occurrence = 1) {
+export function quoteIndex37(text: string, quote: string, occurrence?: number) {
+  const first = text.indexOf(quote);
+  if (occurrence === undefined && first >= 0 && text.indexOf(quote, first + 1) >= 0)
+    throw Error("occurrence");
+  occurrence ??= 1;
   if (!quote.trim() || occurrence < 1) throw Error("quote");
   let at = -1;
   for (let i = 0; i < occurrence; i++) {
     at = text.indexOf(quote, at + 1);
     if (at < 0) throw Error("quote");
   }
+  return at;
+}
+export function locate37(text: string, quote: string, occurrence?: number) {
+  const at = quoteIndex37(text, quote, occurrence);
   const start = Array.from(text.slice(0, at)).length;
   return { quote, start, end: start + Array.from(quote).length };
+}
+// The visible cut is never evidence of a sentence ending. Use the immutable original locally.
+export function crossing37(text: string, scope: ReturnType<typeof scope37>) {
+  if (!scope.boundary) return;
+  const chars = Array.from(text);
+  const last = scope.words.find((w) => w.n === 140)!;
+  let start = last.start,
+    end = last.end;
+  while (start && !/[.!?]/.test(chars[start - 1])) start--;
+  while (/\s/.test(chars[start])) start++;
+  while (end < chars.length && !/[.!?]/.test(chars[end])) end++;
+  if (end < chars.length) end++;
+  if (end <= scope.boundary.start) return;
+  const quote = chars.slice(start, end).join("");
+  const uncertain = /[\r\n]/.test(chars.slice(last.end, end).join("")) || !quote.endsWith("?");
+  const possible =
+    quote.endsWith("?") ||
+    /\b(?:what|why|where|who|which|when|how|tell me|wonder|let me know|curious|could you|would you)\b/i.test(
+      quote,
+    );
+  return { start, end, quote, possible, uncertain };
+}
+export function revised37<T extends object>(row: T, patch: object) {
+  const next = { ...row, ...patch } as T & { resolution?: string; boundaryDecision?: string };
+  if (
+    Object.keys(patch).some((k) =>
+      [
+        "quote",
+        "occurrence",
+        "sign",
+        "accepted",
+        "intent",
+        "duplicateOf",
+        "alternative",
+        "group",
+        "boundaryDecision",
+      ].includes(k),
+    )
+  ) {
+    delete next.resolution;
+    if (!("boundaryDecision" in patch)) delete next.boundaryDecision;
+  }
+  return next;
 }
 export function signs37(f: Facts37) {
   const signs = f.aspects.map((a) => a.sign);
@@ -261,11 +323,19 @@ export function signs37(f: Facts37) {
 }
 export function unresolved37(f: Facts37, report?: Report37) {
   const issues: string[] = [];
+  if (report && "missingRequest" in report && report.missingRequest && !f.noBoundaryRequest?.trim())
+    issues.push("Проверьте запрос на границе среза или обоснуйте его отсутствие.");
+  if (report && "unclear" in report && report.unclear)
+    issues.push("Уточните, завершён ли вопрос на границе, и укажите основание.");
+  if (f.questions.some((q) => q.boundaryDecision && !q.resolution?.trim()))
+    issues.push("Обоснуйте решение о конце вопроса.");
   if (!f.components) issues.push("Подтвердите элементы А5 и А6.");
   if (report?.k1 !== 0 && (!f.descriptor || (f.descriptor === "review" && !f.descriptorReason?.trim())))
     issues.push("Сверьте базовый уровень К3 и обоснуйте спорное решение.");
   if (
-    [...f.aspects, ...f.questions, ...f.organisation].some((a) => a.alternative?.trim() && !a.resolution?.trim())
+    [...f.aspects, ...f.questions, ...f.organisation].some(
+      (a) => a.alternative?.trim() && !a.resolution?.trim(),
+    )
   )
     issues.push("Укажите решение по каждой спорной трактовке.");
   if (report && "findings" in report && report.findings.some((x) => x.conditional) && !f.word141)
@@ -284,34 +354,58 @@ export function assess37(lang: Language37, facts?: Facts37) {
     groups,
     exclusions,
   } = lang;
-  const { n, end, words, valid, boundary, questionEnd, ambiguousEnd, raw } = scope37(lang);
+  const scope = scope37(lang);
+  const { n, end, words, valid, boundary, raw } = scope;
+  const crossing = crossing37(text, scope);
   if (!valid) throw Error("unresolved volume");
   if (n < 90) return { n, raw, total: 0, k1: 0, k2: 0, k3: 0, reason: "SHORT" as const };
   if (!facts) throw Error("missing assessment");
-  const evidence = (a: { quote: string; occurrence?: number }, question = false, manual = false) => {
+  const evidence = (a: { quote: string; occurrence?: number }, q?: Facts37["questions"][number]) => {
     const ev = locate37(text, a.quote, a.occurrence);
     const overlap = words.filter((w) => w.start < ev.end && w.end > ev.start);
     const last = overlap.at(-1);
+    if (!last || overlap.some((w) => !w.n)) throw Error("scope");
+    const crosses = !!(q && crossing && ev.start < end && ev.end > crossing.start);
+    if (q && !q.accepted) {
+      // Preserve the entire rejected request even when only the in-scope prefix was supplied.
+      const full = crosses && crossing && ev.end < crossing.end ? crossing.end : ev.end;
+      return {
+        ...ev,
+        quote: Array.from(text).slice(ev.start, full).join(""),
+        end: full,
+        exception: false,
+        crosses,
+      };
+    }
+    if (crosses && crossing) {
+      if (q!.boundaryDecision === "continues") throw Error("continued");
+      const manual =
+        crossing.uncertain &&
+        q!.boundaryDecision === "ends" &&
+        !!q!.resolution?.trim() &&
+        /^\s*(?:[.!?]|\r?\n|$)/.test(Array.from(text).slice(ev.end).join(""));
+      if (!manual && (crossing.uncertain || ev.end < crossing.end - 1)) throw Error("incomplete request");
+    }
     const exception = !!(
-      n >= 155 &&
-      question &&
-      last?.n === 141 &&
+      boundary &&
+      q &&
       overlap[0].n <= 140 &&
+      last.n === 141 &&
       ev.end >= last.end &&
-      (questionEnd || (ambiguousEnd && manual))
+      crosses
     );
-    if (!last?.n || overlap.some((w) => !w.n) || ev.start >= end || (n >= 155 && last.n > 140 && !exception))
-      throw Error("scope");
-    return { ...ev, exception };
+    if (ev.start >= end || (boundary && last.n > 140 && !exception)) throw Error("scope");
+    if (crosses && crossing && ev.end === crossing.end - 1 && /[.!?]$/.test(crossing.quote))
+      return { ...ev, quote: ev.quote + crossing.quote.slice(-1), end: crossing.end, exception, crosses };
+    return { ...ev, exception, crosses };
   };
   const signs = signs37(facts);
   const components = facts.components?.map((c) => (c.met ? evidence(c) : null));
   const evidenceA = facts.aspects.map((a, i) =>
     !a.quote && ((i > 2 && components) || signs[i] === "−") ? null : evidence(a),
   );
-  const evidenceQ = facts.questions.map((q) =>
-    evidence(q, true, q.boundaryDecision === "ends" && !!q.resolution?.trim()),
-  );
+  const evidenceQ = facts.questions.map((q) => evidence(q, q));
+  const missingRequest = !!(crossing?.possible && !evidenceQ.some((ev) => ev.crosses));
   const intents = new Set<string>(),
     quotes = new Set<string>(),
     positions = new Set<string>();
@@ -334,7 +428,21 @@ export function assess37(lang: Language37, facts?: Facts37) {
   });
   signs.splice(3, 0, count >= 3 ? "+" : count === 2 ? "±" : "−");
   const k1 = k1For(signs);
-  const common = { n, raw, signs, count, counted, evidenceA, evidenceQ, components, k1 };
+  const unclear =
+    !!crossing?.uncertain && evidenceQ.some((ev, i) => ev.crosses && !facts.questions[i].boundaryDecision);
+  const common = {
+    unclear,
+    missingRequest,
+    n,
+    raw,
+    signs,
+    count,
+    counted,
+    evidenceA,
+    evidenceQ,
+    components,
+    k1,
+  };
   if (!k1) return { ...common, k2: 0, k3: 0, total: 0, reason: "COMM_ZERO" as const };
   const org = new Set(
     facts.organisation.map((o) => {
@@ -356,7 +464,8 @@ export function assess37(lang: Language37, facts?: Facts37) {
       boundary &&
       start < boundary.end &&
       stop > boundary.start &&
-      stop <= boundary.end
+      s.kind !== "punctuation" &&
+      !words.some((w) => w.start >= boundary.end && w.start < stop)
     );
     const active =
       (stop <= end || (conditional && facts.word141 === "include")) &&

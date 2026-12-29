@@ -18,7 +18,10 @@ const counts = [0, 0, 0];
 for (let i = 0; i < 729; i++) {
   const signs = Array.from({ length: 6 }, (_, j) => ["+", "±", "−"][Math.floor(i / 3 ** j) % 3] as Sign);
   const score = k1For(signs);
-  assert.equal(score, matrix[signs.filter((s) => s === "−").length]?.[signs.filter((s) => s === "±").length] ?? 0);
+  assert.equal(
+    score,
+    matrix[signs.filter((s) => s === "−").length]?.[signs.filter((s) => s === "±").length] ?? 0,
+  );
   counts[score]++;
   for (let j = 0; j < 6; j++) {
     assert.equal(k1For([...signs.slice(j), ...signs.slice(0, j)]), score);
@@ -138,6 +141,7 @@ assert.equal(assess37({ ...head, header: "count" }, facts()).k2, 2);
 assert.equal(assess37({ ...head, header: "exclude" }, facts()).reason, "SHORT");
 const twice = lang(sample(99).field.text + " Where?");
 const repeated = facts();
+repeated.questions[1].occurrence = 1;
 repeated.questions.push({ ...repeated.questions[1], occurrence: 2, intent: "another key" });
 const result = assess37(twice, repeated);
 assert("evidenceQ" in result && result.evidenceQ[1].start !== result.evidenceQ[3].start);
@@ -183,4 +187,102 @@ const related = assess37(linked, facts());
 assert("lg" in related && related.lg === 1);
 console.log(
   "PASS semantic coverage guards, partial-line exclusions, branch decisions, repeated evidence, question cutoff and cause dependencies",
+);
+
+// Public recheck fixture, independent of the sealed semantic benchmark.
+const parade = lang(`Dear Maya,
+
+Thanks for your email.
+
+You asked me about sewing. I make bags out of old curtains. My sister often helps me with the handles. I work in the kitchen because the table is large enough to spread the fabric out and there is plenty of light by the window. Last winter we made matching bags for our neighbours and filled them with homemade biscuits. They loved the surprise and asked us to make another pair for their grandchildren. We spent a lovely afternoon choosing ribbons and buttons together. One boy picked a bright yellow button shaped like a sunflower, while his brother insisted on a green ribbon to match his new woollen winter coat.
+
+You mentioned the costume you made for the parade. How long did it take to make? Which materials did you use? What colour was it originally?
+
+I must go now because the bell has just rung. Write back soon.
+
+Best wishes,
+Kim`);
+const sewing = facts();
+sewing.descriptor = "basic";
+sewing.aspects = ["I make bags", "My sister", "in the kitchen", "Thanks", "Dear Maya"].map((quote, i) => ({
+  quote,
+  sign: i < 2 ? "±" : "+",
+  why: "example",
+  fix: "",
+}));
+sewing.components = ["Thanks", "", "Dear Maya", "", ""].map((quote) => ({ quote, met: !!quote }));
+sewing.questions = ["How long did it take to make?", "Which materials did you use?", "What colour was"].map(
+  (quote) => ({ quote, intent: quote, accepted: true, why: "test", fix: "" }),
+);
+assert.equal(scope37(parade).n, 158);
+assert.throws(() => assess37(parade, sewing));
+import { revised37 } from "../src/lib/ege37";
+import { mask37 } from "../src/lib/ege37-mask";
+const third = sewing.questions[2];
+third.quote = "What colour was it originally?";
+third.accepted = false;
+const rejected = assess37(parade, sewing);
+assert("evidenceQ" in rejected && rejected.evidenceQ[2].quote === third.quote);
+assert.equal(rejected.total, 0);
+assert.equal(rejected.count, 2);
+const absent = { ...sewing, questions: sewing.questions.slice(0, 2) };
+assert(unresolved37(absent, assess37(parade, absent)).some((s) => s.includes("границе")));
+const lineBreak = lang(parade.field.text.replace("it originally", "it\noriginally"));
+Object.assign(third, {
+  quote: "What colour was it",
+  boundaryDecision: "continues",
+  resolution: "Continuation in the next line",
+});
+const split = assess37(lineBreak, sewing);
+assert("evidenceQ" in split && split.evidenceQ[2].quote.endsWith("originally?"));
+assert.equal(split.total, 0);
+assert.deepEqual(unresolved37(sewing, split), []);
+assert.equal(revised37(third, { quote: "What" }).boundaryDecision, undefined);
+assert.equal(revised37(third, { accepted: true }).resolution, undefined);
+assert.equal(revised37({ ...sewing.aspects[0], resolution: "prior" }, { sign: "+" }).resolution, undefined);
+const allowed = lang(parade.field.text.replace("it originally?", "itt?"));
+sewing.questions[2] = { ...sewing.questions[0], quote: "What colour was itt?", intent: "colour" };
+assert.equal(assess37(allowed, sewing).total, 5);
+const itt = allowed.field.text.indexOf("itt?");
+for (const width of [3, 4]) {
+  allowed.field.spans = [{ kind: "spelling", start: itt, end: itt + width }];
+  allowed.groups = [{ group: "typo", route: "OP" }];
+  assert(unresolved37(sewing, assess37(allowed, sewing)).some((x) => x.includes("141")));
+  const typo = assess37(allowed, { ...sewing, word141: "include" });
+  assert("op" in typo && typo.op === 1);
+}
+allowed.field.spans = [{ kind: "punctuation", start: itt + 3, end: itt + 4 }];
+const punctuation = assess37(allowed, { ...sewing, word141: "include" });
+assert("op" in punctuation && punctuation.op === 0);
+delete repeated.questions[3].occurrence;
+repeated.questions[3].accepted = false;
+assert.throws(() => assess37(twice, repeated), /occurrence/);
+const reduced = { ...p, parts: [["How"], ["Where"], ["What"]] };
+assert(!prompt37.safeParse(reduced).success);
+assert(prompt37.safeParse({ ...reduced, checked: true }).success);
+const curious = extract37(
+  p.original.replace(
+    "Where are you? What do you like?",
+    "I am curious about your favourite crops. Where do you live? When do you plant them?",
+  ),
+  p.sourceId,
+  p.sourceRevision,
+);
+assert(curious.incoming[0].includes("curious"));
+assert(!prompt37.safeParse(curious).success);
+const masked = lang("🙂 Alexandra loves apples. Where? Where?");
+masked.exclusions = [{ ...locate37(masked.field.text, "apples"), reason: "quote" }];
+const map = mask37(masked.field.text, ["Alexandra"], scope37(masked));
+assert(!map.text.includes("Alexandra"));
+const range = map.excluded[0];
+assert.equal(Array.from(map.text).slice(range.start, range.end).join(""), "apples");
+assert.throws(() => map.restore({ quote: "Where?" }), /occurrence/);
+const found = { quote: "Where?", occurrence: 2 };
+map.restore(found);
+assert.equal(
+  locate37(masked.field.text, found.quote, found.occurrence).start,
+  Array.from(masked.field.text).length - 6,
+);
+console.log(
+  "PASS public recheck 158 words, full spans, 140/141/142, manual decisions, repeated quotes, masked offsets",
 );

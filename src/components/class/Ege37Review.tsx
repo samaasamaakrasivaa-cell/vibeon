@@ -6,6 +6,8 @@ import type { EgeConditionPreview } from "@/lib/ege-condition";
 import type { WritingField } from "@/lib/homework-writing";
 import {
   assess37,
+  crossing37,
+  revised37,
   subrequests37,
   ambiguous37,
   language37,
@@ -79,8 +81,8 @@ function summary(s: Report37) {
         )}
         {!!s.k1 && (
           <p>
-            К2 · 0–1 нарушение дают 2 балла, 2–3 дают 1, от 4 дают 0. К3 · По большей из двух групп ЛГ и ОП до 2
-            ошибок дают 2 балла, 3–4 дают 1, от 5 дают 0.
+            К2 · 0–1 нарушение дают 2 балла, 2–3 дают 1, от 4 дают 0. К3 · По большей из двух групп ЛГ и ОП до
+            2 ошибок дают 2 балла, 3–4 дают 1, от 5 дают 0.
           </p>
         )}
       </details>
@@ -143,7 +145,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
         if (!active) return;
         setState(value);
         if (value.stale)
-          notify("Источник изменён или удалён. Заново выберите условие. Предыдущий разбор остался в истории.");
+          notify(
+            "Источник изменён или удалён. Заново выберите условие. Предыдущий разбор остался в истории.",
+          );
         setLanguage(value.draft?.language);
         setPrompt(value.draft?.prompt);
         const selected = parseSourceId(value.draft?.prompt?.sourceId ?? "");
@@ -177,8 +181,8 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
         {r.facts &&
           [...r.facts.aspects, ...r.facts.questions, ...r.facts.organisation].map((a, i) => (
             <p key={i}>
-              {i < 5 ? labels[i] : "accepted" in a ? (a.accepted ? "А4 ✓" : "А4 ×") : "К2"} «{a.quote}» {a.why}{" "}
-              {"languageFix" in a && a.languageFix && <>Языковая правка — {a.languageFix}. </>}
+              {i < 5 ? labels[i] : "accepted" in a ? (a.accepted ? "А4 ✓" : "А4 ×") : "К2"} «{a.quote}»{" "}
+              {a.why} {"languageFix" in a && a.languageFix && <>Языковая правка — {a.languageFix}. </>}
               {a.fix}
             </p>
           ))}
@@ -193,6 +197,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
     );
   const lang = language ?? languageFor(field ?? { text: original, spans: [] });
   const scope = scope37(lang);
+  const crossing = crossing37(original, scope);
   const outdated = field && field.text !== original;
   const saved = !!state?.draft && JSON.stringify(lang) === JSON.stringify(state.draft.language);
   const ready = saved && !!prompt && prompt37.safeParse(prompt).success;
@@ -213,11 +218,11 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
         const pos = locate37(original, item.quote, item.occurrence);
         coordinates = "[" + pos.start + ", " + pos.end + ")";
       } catch {
-        coordinates = "Нет точного совпадения";
+        coordinates = original.includes(item.quote) ? "Укажите номер вхождения" : "Нет точного совпадения";
       }
     return (
       <>
-        {input("Цитата", item.quote, (quote) => change({ quote, occurrence: 1 }))}
+        {input("Цитата", item.quote, (quote) => change({ quote, occurrence: undefined }))}
         {item.quote && (
           <label>
             Вхождение {coordinates}
@@ -225,8 +230,8 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
               type="number"
               min={1}
               max={20000}
-              value={item.occurrence ?? 1}
-              onChange={(e) => change({ occurrence: Number(e.target.value) })}
+              value={item.occurrence ?? ""}
+              onChange={(e) => change({ occurrence: Number(e.target.value) || undefined })}
             />
           </label>
         )}
@@ -432,7 +437,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                 »
                 <button
                   type="button"
-                  onClick={() => setLanguage({ ...lang, exclusions: lang.exclusions.filter((_, j) => j !== i) })}
+                  onClick={() =>
+                    setLanguage({ ...lang, exclusions: lang.exclusions.filter((_, j) => j !== i) })
+                  }
                 >
                   Вернуть
                 </button>
@@ -448,7 +455,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                 onChange={(e) => setLanguage({ ...lang, header: e.target.value as Language37["header"] })}
               >
                 <option value="">Сверить обе ветви</option>
-                <option value="exclude">Э26 с. 38 · исключить · {Math.min(scope.n, scope.branchN)} слов</option>
+                <option value="exclude">
+                  Э26 с. 38 · исключить · {Math.min(scope.n, scope.branchN)} слов
+                </option>
                 <option value="count">Э26 с. 177 · включить · {Math.max(scope.n, scope.branchN)} слов</option>
               </select>
             </label>
@@ -462,7 +471,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
           <button
             type="button"
             className="btn secondary"
-            disabled={!language37.safeParse(lang).success || !!outdated || lang.field.text !== original || saved}
+            disabled={
+              !language37.safeParse(lang).success || !!outdated || lang.field.text !== original || saved
+            }
             onClick={() => void act("language")}
           >
             Подтвердить полный ответ и сохранить пометки приватно
@@ -491,7 +502,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                     (v) => setPrompt(extract37(v, prompt.sourceId, prompt.sourceRevision)),
                     true,
                   )}
-                  {input("Имя адресата", prompt.recipient, (recipient) => setPrompt({ ...prompt, recipient }))}
+                  {input("Имя адресата", prompt.recipient, (recipient) =>
+                    setPrompt({ ...prompt, recipient }),
+                  )}
                   {prompt.incoming.map((q, i) => (
                     <div key={i}>
                       {input("Запрос " + (i + 1), q, (v) =>
@@ -502,24 +515,27 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                           parts: prompt.parts.map((x, j) => (i === j ? subrequests37(v) : x)),
                         }),
                       )}
-                      {input("Состав запроса · точные фрагменты через |", prompt.parts[i]?.join("|") ?? "", (v) =>
-                        setPrompt({
-                          ...prompt,
-                          checked: false,
-                          parts: prompt.parts.map((x, j) => (j === i ? v.split("|") : x)),
-                        }),
+                      {input(
+                        "Состав запроса · точные фрагменты через |",
+                        prompt.parts[i]?.join("|") ?? "",
+                        (v) =>
+                          setPrompt({
+                            ...prompt,
+                            checked: false,
+                            parts: prompt.parts.map((x, j) => (j === i ? v.split("|") : x)),
+                          }),
                       )}
                     </div>
                   ))}
-                  {ambiguous37(prompt.original, prompt.incoming) && (
+                  {ambiguous37(prompt.original, prompt.incoming, prompt.parts) && (
                     <label>
                       <input
                         type="checkbox"
                         checked={!!prompt.checked}
                         onChange={(e) => setPrompt({ ...prompt, checked: e.target.checked })}
                       />{" "}
-                      Сверены три смысловых запроса, все их части и точная тема после письма. Лишние и риторические
-                      вопросы исключены.
+                      Сверены три смысловых запроса, все их части и точная тема после письма. Лишние и
+                      риторические вопросы исключены.
                     </label>
                   )}
                   {input("Инструкция после письма", prompt.instruction, (instruction) =>
@@ -557,7 +573,23 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                   <section key={k}>
                     {facts[k].map((a, i) => {
                       const change = (patch: object) =>
-                        setFacts({ ...facts, [k]: facts[k].map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+                        setFacts({
+                          ...facts,
+                          ...(k === "questions" &&
+                          Object.keys(patch).some((key) =>
+                            [
+                              "quote",
+                              "occurrence",
+                              "accepted",
+                              "intent",
+                              "boundaryDecision",
+                              "duplicateOf",
+                            ].includes(key),
+                          )
+                            ? { word141: undefined, noBoundaryRequest: undefined }
+                            : {}),
+                          [k]: facts[k].map((x, j) => (j === i ? revised37(x, patch) : x)),
+                        });
                       return (
                         <div key={i}>
                           <strong>
@@ -598,7 +630,9 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                                 Дублирует вопрос
                                 <select
                                   value={a.duplicateOf ?? ""}
-                                  onChange={(e) => change({ duplicateOf: Number(e.target.value) || undefined })}
+                                  onChange={(e) =>
+                                    change({ duplicateOf: Number(e.target.value) || undefined })
+                                  }
                                 >
                                   <option value="">Новая информация</option>
                                   {facts.questions.slice(0, i).map((q, j) => (
@@ -608,15 +642,25 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                                   ))}
                                 </select>
                               </label>
-                              {scope.ambiguousEnd && (
+                              {crossing && (
                                 <label>
-                                  Спорная граница 141
+                                  Решение о границе запроса
                                   <select
                                     value={a.boundaryDecision ?? ""}
-                                    onChange={(e) => change({ boundaryDecision: e.target.value || undefined })}
+                                    onChange={(e) =>
+                                      change({
+                                        boundaryDecision: e.target.value || undefined,
+                                        ...(e.target.value === "continues" ? { accepted: false } : {}),
+                                      })
+                                    }
                                   >
-                                    <option value="">Не применять допуск</option>
-                                    <option value="ends">Подтверждаю завершение вопроса · пояснить ниже</option>
+                                    <option value="">По оригиналу</option>
+                                    <option value="continues">
+                                      Продолжается за срезом · не зачесть, пояснить ниже
+                                    </option>
+                                    <option value="ends">
+                                      Подтверждаю завершение вопроса · пояснить ниже
+                                    </option>
                                   </select>
                                 </label>
                               )}
@@ -641,6 +685,8 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                               onClick={() =>
                                 setFacts({
                                   ...facts,
+                                  word141: undefined,
+                                  noBoundaryRequest: undefined,
                                   [k]:
                                     k === "questions"
                                       ? facts.questions
@@ -662,6 +708,8 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                         onClick={() =>
                           setFacts({
                             ...facts,
+                            word141: undefined,
+                            noBoundaryRequest: undefined,
                             [k]: [
                               ...facts[k],
                               {
@@ -693,10 +741,14 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                     "Завершающая фраза",
                     "Подпись именем",
                   ].map((label, i) => {
-                    const items = facts.components ?? Array.from({ length: 5 }, () => ({ met: false, quote: "" }));
+                    const items =
+                      facts.components ?? Array.from({ length: 5 }, () => ({ met: false, quote: "" }));
                     const item = items[i];
                     const change = (patch: object) =>
-                      setFacts({ ...facts, components: items.map((x, j) => (i === j ? { ...x, ...patch } : x)) });
+                      setFacts({
+                        ...facts,
+                        components: items.map((x, j) => (i === j ? { ...x, ...patch } : x)),
+                      });
                     return (
                       <div key={label}>
                         <label>
@@ -729,6 +781,22 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                   <p>
                     А5 {signs37(facts)[3]} · А6 {signs37(facts)[4]}
                   </p>
+                  {crossing && (
+                    <div>
+                      <p>
+                        Фрагмент на границе 140 слов · «{crossing.quote}». Сверьте конец запроса по оригиналу.
+                        Для незавершённого вопроса снимите зачёт и укажите продолжение.
+                      </p>
+                      {score &&
+                        "missingRequest" in score &&
+                        score.missingRequest &&
+                        input(
+                          "Если это не вопрос, укажите основание. Иначе добавьте полный вопрос А4",
+                          facts.noBoundaryRequest ?? "",
+                          (noBoundaryRequest) => setFacts({ ...facts, noBoundaryRequest }),
+                        )}
+                    </div>
+                  )}
                   {scope.boundary && (
                     <label>
                       К3 для слова 141 · «{scope.boundary.quote}»
@@ -749,7 +817,11 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                     <select
                       value={facts.descriptor ?? ""}
                       onChange={(e) =>
-                        setFacts({ ...facts, descriptor: (e.target.value as Facts37["descriptor"]) || undefined })
+                        setFacts({
+                          ...facts,
+                          descriptorReason: undefined,
+                          descriptor: (e.target.value as Facts37["descriptor"]) || undefined,
+                        })
                       }
                     >
                       <option value="">Сверить с подсчётом</option>
@@ -768,8 +840,17 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                   ))}
                 </>
               )}
-              {score ? summary(score) : <p>Проверьте обоснования, вхождения цитат и границы зачётной части.</p>}
-              <button type="button" disabled={!score} className="btn secondary" onClick={() => void act("save")}>
+              {score ? (
+                summary(score)
+              ) : (
+                <p>Проверьте обоснования, вхождения цитат и границы зачётной части.</p>
+              )}
+              <button
+                type="button"
+                disabled={!score}
+                className="btn secondary"
+                onClick={() => void act("save")}
+              >
                 Сохранить разбор
               </button>
               <button
