@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "704879acb1ae0162faee2e2da4c84d06c85273a7",
     "branch": "codex/ai/w37",
-    "head_sha": "810eeec3d8c0d10fddcd8e5d267491ed4b2a65cc",
-    "next": "Technical recheck of W37 and separate linked-source PR #696 (98f25543). No release. Both flags OFF.",
+    "head_sha": "a59d73e9f71af3cce473efbcb0231fa120dcb6df",
+    "next": "Independent review W37 targeted updates, standalone W38/S4 PR #696 at 683e0ca8. Both flags OFF. No release.",
     "pr": 695,
     "stage": "review",
-    "test_run": 52502255617
+    "test_run": 52506023672
   },
   "release": null,
   "source": "direct",
