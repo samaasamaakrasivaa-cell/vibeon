@@ -1,10 +1,15 @@
 {
   "claim_id": "2adf793426aa9bf3b5b49365b107f70a",
   "handoff": null,
-  "issue": null,
+  "issue": 691,
   "key": "STUDENT-HW-ORIGIN-SYNC",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "411aa5060eac6123b95c2543bdbc85586e48e866",
+    "branch": "codex/student/homework-origin-sync",
+    "next": "Reproduce and verify homework answer continuity on isolated synthetic lessons.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
