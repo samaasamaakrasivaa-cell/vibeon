@@ -5,13 +5,13 @@
   "key": "STUDENT-HW-ORIGIN-SYNC",
   "owner": "student",
   "progress": {
-    "base_sha": "411aa5060eac6123b95c2543bdbc85586e48e866",
+    "base_sha": "3492a262125d0eb3b23a7a2df4abb7729b0cbfc0",
     "branch": "codex/student/homework-origin-sync",
-    "head_sha": "9b4442e40a12d31db5317ac5e085ad50119e7c3b",
-    "next": "Independent review of #693, check exact CI and interaction with #692 before integrating.",
+    "head_sha": "4b79d96c733534b8e316f8618cdb982741fa1027",
+    "next": "Repeat independent privacy review with Builder before any integration.",
     "pr": 693,
     "stage": "review",
-    "test_run": 52466419025
+    "test_run": 52469421339
   },
   "release": null,
   "source": "direct",
