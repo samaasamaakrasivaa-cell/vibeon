@@ -1,0 +1,36 @@
+name: Linked source observation
+on:
+  workflow_dispatch:
+    inputs:
+      deployed:
+        description: Expected running app SHA
+        required: true
+        type: string
+      image:
+        description: Expected running image digest
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    if: github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency:
+      group: server
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Observe only
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          DEPLOYED: ${{ inputs.deployed }}
+          EXPECTED_IMAGE: ${{ inputs.image }}
+        run: python3 -B scripts/linked-source.py --observe
