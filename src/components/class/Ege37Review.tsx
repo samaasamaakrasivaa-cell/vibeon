@@ -6,6 +6,12 @@ import type { EgeConditionPreview } from "@/lib/ege-condition";
 import type { WritingField } from "@/lib/homework-writing";
 import {
   assess37,
+  subrequests37,
+  ambiguous37,
+  language37,
+  unresolved37,
+  signs37,
+  locate37,
   extract37,
   facts37,
   prompt37,
@@ -86,7 +92,16 @@ function languageFor(field: WritingField): Language37 {
     field,
     exclusions: [],
     groups: field.spans.map((s, i) => ({
-      group: String(i + 1),
+      group: String(
+        1 +
+          field.spans.findIndex(
+            (x) =>
+              x.kind === s.kind &&
+              x.kind !== "punctuation" &&
+              field.text.slice(x.start, x.end) === field.text.slice(s.start, s.end) &&
+              x.replacement === s.replacement,
+          ) || i + 1,
+      ),
       route:
         s.countsAsError === false
           ? "ignore"
@@ -115,6 +130,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
     [prompt, setPrompt] = useState<Prompt37>(),
     [facts, setFacts] = useState<Facts37>(),
     [images, setImages] = useState<string[]>([]);
+  const [range, setRange] = useState({ start: 0, end: 0 });
   const query = new URLSearchParams({ taskId, slot, ...(batchId ? { batchId } : {}) }).toString();
   const api = endpoint + "/ege37";
   useEffect(() => {
@@ -162,6 +178,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
           [...r.facts.aspects, ...r.facts.questions, ...r.facts.organisation].map((a, i) => (
             <p key={i}>
               {i < 5 ? labels[i] : "accepted" in a ? (a.accepted ? "А4 ✓" : "А4 ×") : "К2"} «{a.quote}» {a.why}{" "}
+              {"languageFix" in a && a.languageFix && <>Языковая правка — {a.languageFix}. </>}
               {a.fix}
             </p>
           ))}
@@ -188,6 +205,34 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
     } catch {
       /* require valid evidence */
     }
+  const issues = facts ? unresolved37(facts, score) : [];
+  function evidenceInput(item: { quote: string; occurrence?: number }, change: (patch: object) => void) {
+    let coordinates = "";
+    if (item.quote)
+      try {
+        const pos = locate37(original, item.quote, item.occurrence);
+        coordinates = "[" + pos.start + ", " + pos.end + ")";
+      } catch {
+        coordinates = "Нет точного совпадения";
+      }
+    return (
+      <>
+        {input("Цитата", item.quote, (quote) => change({ quote, occurrence: 1 }))}
+        {item.quote && (
+          <label>
+            Вхождение {coordinates}
+            <input
+              type="number"
+              min={1}
+              max={20000}
+              value={item.occurrence ?? 1}
+              onChange={(e) => change({ occurrence: Number(e.target.value) })}
+            />
+          </label>
+        )}
+      </>
+    );
+  }
   async function read(sourceId: string, upload?: SourceUpload) {
     setBusy(true);
     notify("");
@@ -281,7 +326,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
             </p>
           )}
           <p>
-            {scope.n} слов{" "}
+            Всего {scope.raw} · в зачёте {scope.n} слов{" "}
             {scope.n >= 155
               ? "· проверяются первые 140"
               : scope.n < 90
@@ -318,40 +363,106 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                   <option value="LG">ЛГ</option>
                   <option value="OP">ОП</option>
                 </select>
+                {input("Первопричина · одинаковое правило и исправление", g.cause ?? "", (cause) =>
+                  change({ ...g, cause }),
+                )}
                 {input("Группа повтора", g.group, (group) => change({ ...g, group }))}
+                <label>
+                  Зависит от правки
+                  <select
+                    value={g.dependsOn ?? ""}
+                    onChange={(e) => change({ ...g, dependsOn: Number(e.target.value) || undefined })}
+                  >
+                    <option value="">Самостоятельная</option>
+                    {lang.field.spans.slice(0, i).map((v, j) => (
+                      <option key={j} value={j + 1}>
+                        {j + 1} · {original.slice(v.start, v.end)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
             );
           })}
           <details>
             <summary>Подсчёт слов и исключения</summary>
-            {original.split("\n").map((line, i) => (
-              <label key={i}>
-                {line}
-                <select
-                  value={lang.exclusions.find((e) => e.line === i + 1)?.reason ?? ""}
-                  onChange={(e) => {
-                    const exclusions = lang.exclusions.filter((x) => x.line !== i + 1);
-                    if (e.target.value)
-                      exclusions.push({
-                        line: i + 1,
-                        reason: e.target.value as (typeof exclusions)[number]["reason"],
-                      });
-                    setLanguage({ ...lang, exclusions });
-                  }}
+            <label>
+              Выделите в оригинале целые слова, включая первое слово искусственного повтора
+              <textarea
+                rows={8}
+                readOnly
+                value={original}
+                onSelect={(e) => {
+                  const t = e.currentTarget;
+                  const index = (pos: number) => Array.from(t.value.slice(0, pos)).length;
+                  setRange({ start: index(t.selectionStart), end: index(t.selectionEnd) });
+                }}
+              />
+            </label>
+            {(["service", "address", "quote", "padding"] as const).map((reason, i) => (
+              <button
+                type="button"
+                className="btn secondary sm"
+                key={reason}
+                disabled={range.end <= range.start}
+                onClick={() =>
+                  setLanguage({
+                    ...lang,
+                    header: reason === "address" ? undefined : lang.header,
+                    exclusions: [...lang.exclusions, { ...range, reason }],
+                  })
+                }
+              >
+                {
+                  [
+                    "Служебное поле",
+                    "Адрес или дата над обращением",
+                    "Скопированный вопрос",
+                    "Оставить первое в повторе",
+                  ][i]
+                }
+              </button>
+            ))}
+            {lang.exclusions.map((e, i) => (
+              <p key={i}>
+                «
+                {"line" in e
+                  ? original.split("\n")[e.line - 1]
+                  : Array.from(original).slice(e.start, e.end).join("")}
+                »
+                <button
+                  type="button"
+                  onClick={() => setLanguage({ ...lang, exclusions: lang.exclusions.filter((_, j) => j !== i) })}
                 >
-                  <option value="">Считать</option>
-                  <option value="service">Служебная строка</option>
-                  <option value="address">Адрес или дата над обращением</option>
-                  <option value="quote">Скопированный вопрос</option>
-                </select>
-              </label>
+                  Вернуть
+                </button>
+              </p>
             ))}
             <p>{scope.words.map((w) => (w.n || "×") + " " + w.quote).join(" · ")}</p>
           </details>
+          {!!scope.address && (
+            <label>
+              Спорная шапка · одна ошибка К2 в обоих случаях
+              <select
+                value={lang.header ?? ""}
+                onChange={(e) => setLanguage({ ...lang, header: e.target.value as Language37["header"] })}
+              >
+                <option value="">Сверить обе ветви</option>
+                <option value="exclude">Э26 с. 38 · исключить · {Math.min(scope.n, scope.branchN)} слов</option>
+                <option value="count">Э26 с. 177 · включить · {Math.max(scope.n, scope.branchN)} слов</option>
+              </select>
+            </label>
+          )}
+          {!language37.safeParse(lang).success && (
+            <p role="alert">
+              Проверьте диапазоны без пересечений, шапку, первопричины и связи правок. Для зависимости укажите
+              общую причину.
+            </p>
+          )}
           <button
             type="button"
             className="btn secondary"
-            disabled={!!outdated || lang.field.text !== original || saved}
+            disabled={!language37.safeParse(lang).success || !!outdated || lang.field.text !== original || saved}
             onClick={() => void act("language")}
           >
             Подтвердить полный ответ и сохранить пометки приватно
@@ -384,14 +495,39 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                   {prompt.incoming.map((q, i) => (
                     <div key={i}>
                       {input("Запрос " + (i + 1), q, (v) =>
-                        setPrompt({ ...prompt, incoming: prompt.incoming.map((x, j) => (i === j ? v : x)) }),
+                        setPrompt({
+                          ...prompt,
+                          checked: false,
+                          incoming: prompt.incoming.map((x, j) => (i === j ? v : x)),
+                          parts: prompt.parts.map((x, j) => (i === j ? subrequests37(v) : x)),
+                        }),
+                      )}
+                      {input("Состав запроса · точные фрагменты через |", prompt.parts[i]?.join("|") ?? "", (v) =>
+                        setPrompt({
+                          ...prompt,
+                          checked: false,
+                          parts: prompt.parts.map((x, j) => (j === i ? v.split("|") : x)),
+                        }),
                       )}
                     </div>
                   ))}
-                  {input("Инструкция после письма", prompt.instruction, (instruction) =>
-                    setPrompt({ ...prompt, instruction }),
+                  {ambiguous37(prompt.original, prompt.incoming) && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!prompt.checked}
+                        onChange={(e) => setPrompt({ ...prompt, checked: e.target.checked })}
+                      />{" "}
+                      Сверены три смысловых запроса, все их части и точная тема после письма. Лишние и риторические
+                      вопросы исключены.
+                    </label>
                   )}
-                  {input("Точная тема А4", prompt.focus, (focus) => setPrompt({ ...prompt, focus }))}
+                  {input("Инструкция после письма", prompt.instruction, (instruction) =>
+                    setPrompt({ ...prompt, checked: false, instruction }),
+                  )}
+                  {input("Точная тема А4", prompt.focus, (focus) =>
+                    setPrompt({ ...prompt, checked: false, focus }),
+                  )}
                   {input("Объём", prompt.volume, (volume) => setPrompt({ ...prompt, volume }))}
                   {!ready && <p>Нужны точные фрагменты полного условия, включая три запроса и инструкцию.</p>}
                   <button
@@ -431,7 +567,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                                 ? "А4 · Вопрос " + (i + 1)
                                 : "К2 · Организация"}
                           </strong>
-                          {"sign" in a && (
+                          {"sign" in a && (i < 3 || !facts.components) && (
                             <select value={a.sign} onChange={(e) => change({ sign: e.target.value })}>
                               {["+", "±", "−"].map((s) => (
                                 <option key={s}>{s}</option>
@@ -448,17 +584,71 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                                 />{" "}
                                 Зачесть
                               </label>
-                              {input("Смысл запроса", a.intent, (intent) => change({ intent }))}
+                              {input(
+                                "Какой ответ ожидается · одинаковый смысл учитывается один раз",
+                                a.intent,
+                                (intent) => change({ intent }),
+                              )}
+                              {input(
+                                "Минимальная языковая правка без смены смысла",
+                                a.languageFix ?? "",
+                                (languageFix) => change({ languageFix }),
+                              )}
+                              <label>
+                                Дублирует вопрос
+                                <select
+                                  value={a.duplicateOf ?? ""}
+                                  onChange={(e) => change({ duplicateOf: Number(e.target.value) || undefined })}
+                                >
+                                  <option value="">Новая информация</option>
+                                  {facts.questions.slice(0, i).map((q, j) => (
+                                    <option key={j} value={j + 1}>
+                                      {q.quote}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              {scope.ambiguousEnd && (
+                                <label>
+                                  Спорная граница 141
+                                  <select
+                                    value={a.boundaryDecision ?? ""}
+                                    onChange={(e) => change({ boundaryDecision: e.target.value || undefined })}
+                                  >
+                                    <option value="">Не применять допуск</option>
+                                    <option value="ends">Подтверждаю завершение вопроса · пояснить ниже</option>
+                                  </select>
+                                </label>
+                              )}
                             </>
                           )}
                           {"group" in a && input("Группа", a.group, (group) => change({ group }))}
-                          {input("Цитата", a.quote, (quote) => change({ quote }))}
+                          {evidenceInput(a, change)}
                           {input("Обоснование", a.why, (why) => change({ why }))}
-                          {input("Рекомендация", a.fix, (fix) => change({ fix }))}
+                          {input("accepted" in a ? "Вариант по теме задания" : "Рекомендация", a.fix, (fix) =>
+                            change({ fix }),
+                          )}
+                          {input("Спорная трактовка или альтернатива", a.alternative ?? "", (alternative) =>
+                            change({ alternative, resolution: "" }),
+                          )}
+                          {(a.alternative || ("boundaryDecision" in a && a.boundaryDecision)) &&
+                            input("Решение учителя и основание", a.resolution ?? "", (resolution) =>
+                              change({ resolution }),
+                            )}
                           {k !== "aspects" && (
                             <button
                               type="button"
-                              onClick={() => setFacts({ ...facts, [k]: facts[k].filter((_, j) => j !== i) })}
+                              onClick={() =>
+                                setFacts({
+                                  ...facts,
+                                  [k]:
+                                    k === "questions"
+                                      ? facts.questions
+                                          .filter((_, j) => j !== i)
+                                          .map((q) => ({ ...q, duplicateOf: undefined }))
+                                      : facts[k].filter((_, j) => j !== i),
+                                })
+                              }
                             >
                               Убрать
                             </button>
@@ -489,11 +679,105 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
                     )}
                   </section>
                 ))}
-              {score ? summary(score) : <p>Проверьте обоснования и уникальные цитаты в зачётной части.</p>}
+              {facts && (
+                <>
+                  <h4>А5 и А6 · функции письма</h4>
+                  <p>
+                    «See you soon» не обещает переписку. Допуск Э26 для пропуска запятой после обращения не
+                    распространяется на завершающую фразу.
+                  </p>
+                  {[
+                    "Благодарность или радость",
+                    "Ожидание письменного ответа",
+                    "Неформальное обращение",
+                    "Завершающая фраза",
+                    "Подпись именем",
+                  ].map((label, i) => {
+                    const items = facts.components ?? Array.from({ length: 5 }, () => ({ met: false, quote: "" }));
+                    const item = items[i];
+                    const change = (patch: object) =>
+                      setFacts({ ...facts, components: items.map((x, j) => (i === j ? { ...x, ...patch } : x)) });
+                    return (
+                      <div key={label}>
+                        <label>
+                          {label}
+                          <select
+                            value={String(item.met)}
+                            onChange={(e) => change({ met: e.target.value === "true" })}
+                          >
+                            <option value="true">Есть</option>
+                            <option value="false">Нет</option>
+                          </select>
+                        </label>
+                        {item.met && evidenceInput(item, change)}
+                      </div>
+                    );
+                  })}
+                  {!facts.components && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFacts({
+                          ...facts,
+                          components: Array.from({ length: 5 }, () => ({ met: false, quote: "" })),
+                        })
+                      }
+                    >
+                      Подтвердить отсутствие всех пяти элементов
+                    </button>
+                  )}
+                  <p>
+                    А5 {signs37(facts)[3]} · А6 {signs37(facts)[4]}
+                  </p>
+                  {scope.boundary && (
+                    <label>
+                      К3 для слова 141 · «{scope.boundary.quote}»
+                      <select
+                        value={facts.word141 ?? ""}
+                        onChange={(e) =>
+                          setFacts({ ...facts, word141: (e.target.value as Facts37["word141"]) || undefined })
+                        }
+                      >
+                        <option value="">Сверить при наличии ошибки</option>
+                        <option value="exclude">Основной срез до 140</option>
+                        <option value="include">Учесть последнее слово вопроса по решению эксперта</option>
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    Дескриптор К3 · владение базовыми средствами
+                    <select
+                      value={facts.descriptor ?? ""}
+                      onChange={(e) =>
+                        setFacts({ ...facts, descriptor: (e.target.value as Facts37["descriptor"]) || undefined })
+                      }
+                    >
+                      <option value="">Сверить с подсчётом</option>
+                      <option value="basic">Подсчёт соответствует дескриптору</option>
+                      <option value="review">Пограничный случай · объяснить решение</option>
+                    </select>
+                  </label>
+                  {facts.descriptor === "review" &&
+                    input(
+                      "Основание после экспертной сверки без дополнительного штрафа",
+                      facts.descriptorReason ?? "",
+                      (descriptorReason) => setFacts({ ...facts, descriptorReason }),
+                    )}
+                  {issues.map((issue) => (
+                    <p key={issue}>{issue}</p>
+                  ))}
+                </>
+              )}
+              {score ? summary(score) : <p>Проверьте обоснования, вхождения цитат и границы зачётной части.</p>}
               <button type="button" disabled={!score} className="btn secondary" onClick={() => void act("save")}>
                 Сохранить разбор
               </button>
-              <button type="button" disabled={!score} className="btn primary" onClick={() => void act("publish")}>
+              <button
+                type="button"
+                disabled={!score || !!issues.length}
+                className="btn primary"
+                onClick={() => void act("publish")}
+              >
                 Опубликовать ЕГЭ 37
               </button>
             </>

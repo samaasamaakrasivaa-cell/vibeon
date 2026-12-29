@@ -105,6 +105,7 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal(original.draft.facts.questions.length, 3);
   assert.equal((await read(teacher)).attempt, before.attempt);
   assert.deepEqual(await read(student), {});
+  await teacher.getByLabel(/Дескриптор К3/).selectOption("basic");
   await act("Опубликовать ЕГЭ 37", "publish");
   const previous = await read(student);
   assert.equal(previous.report.score.total, 6);

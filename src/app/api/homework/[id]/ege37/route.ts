@@ -9,7 +9,7 @@ import { loadWritingHomework, writingEgeConditionScope } from "@/lib/homework-wr
 import { criteriaSlot, writingValues } from "@/lib/homework-writing";
 import { ege38Source } from "@/lib/homework-writing-publication";
 import { conditionCards, linkedSource, sourceDetails, hasVerifiedFiles } from "@/lib/ege-condition-server";
-import { assess37, profile, prompt37, language37, facts37, scope37 } from "@/lib/ege37";
+import { unresolved37, signs37, assess37, profile, prompt37, language37, facts37, scope37 } from "@/lib/ege37";
 import { propose37 } from "@/lib/ege37-server";
 
 type Context = { params: Promise<{ id: string }> };
@@ -155,15 +155,27 @@ export async function POST(req: Request, { params }: Context) {
   } catch {
     return reply(422);
   }
+  if (publish && score?.reason !== "SHORT" && (!facts || unresolved37(facts, score).length)) return reply(422);
+  const accessible = facts && {
+    aspects: facts.aspects.map((a, i) => ({ sign: signs37(facts!)[i], quote: a.quote, why: a.why, fix: a.fix })),
+    questions: facts.questions.map((q, i) => ({
+      quote: q.quote,
+      accepted: score && "counted" in score ? score.counted[i] : false,
+      why: q.why,
+      fix: q.fix,
+      languageFix: q.languageFix,
+    })),
+    organisation: facts.organisation.map((o) => ({ quote: o.quote, why: o.why, fix: o.fix })),
+  };
   const final = publish
     ? {
         score,
         facts:
           score?.reason === "SHORT"
             ? undefined
-            : score?.reason === "COMM_ZERO" && facts
-              ? { ...facts, organisation: [] }
-              : facts,
+            : score?.reason === "COMM_ZERO" && accessible
+              ? { ...accessible, organisation: [] }
+              : accessible,
         field: language.field,
       }
     : undefined;

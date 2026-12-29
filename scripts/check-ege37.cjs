@@ -61,6 +61,7 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   await click("Сохранить разбор");
   assert.equal((await saved).status(), 200);
   teacher.on("dialog", (dialog) => dialog.accept());
+  await teacher.getByLabel(/Дескриптор К3/).selectOption("basic");
   await click("Опубликовать ЕГЭ 37");
   await teacher.getByText("Опубликовано ученику.").waitFor({ timeout: 12000 });
   await student.goto(url + "?task=" + taskId);
