@@ -5,6 +5,7 @@ import { readJournal } from "@/lib/live/journal";
 export const dynamic = "force-dynamic";
 
 const labels: Record<Signal, string> = {
+  "other-room": "Открыто другое занятие", delivered: "Команда получена", waiting: "Ожидает перехода", applied: "Открыта цель",
   open: "Подключение", reopen: "Переподключение", close: "Поток закрыт", error: "Ошибка потока",
   offline: "Нет сети", online: "Сеть вернулась", resume: "Возврат во вкладку", heartbeat: "Интервал присутствия",
   silent: "Поток замолчал", "channel-change": "Смена канала", reconcile: "Сверка", "read-error": "Ошибка сверки",

@@ -4,7 +4,7 @@ import type { Report } from "./roomReport";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Handler = (event: string, data: Record<string, unknown>) => void;
-const EVENTS = ["writingPublished", "meeting", "homeworkReady", "answer", "live", "classPosition", "classPositionRequest", "hw", "board", "imageAnnotationsChanged", "chat", "chatRead", "note", "question", "review", "word", "presence", "platformPresence", "reload", "finished", "reset", "snote", "point", "notepoint", "cheer", "retry", "goto"];
+const EVENTS = ["door", "delivery", "writingPublished", "meeting", "homeworkReady", "answer", "live", "classPosition", "classPositionRequest", "hw", "board", "imageAnnotationsChanged", "chat", "chatRead", "note", "question", "review", "word", "presence", "platformPresence", "reload", "finished", "reset", "snote", "point", "notepoint", "cheer", "retry", "goto"];
 
 /** Подключение к классу: события с сервера (SSE) и отправка действий. Переподключается само. */
 export function useLive(lessonId: string, report: Report, onEvent: Handler, onConnect?: () => void) {
@@ -29,14 +29,14 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
     // The server emits presence every 20 seconds. A proxy may keep a dead
     // EventSource nominally open across a deploy without emitting an error.
     const STALE_MS = 30_000;
-    const disconnect = () => { if (es) report.mark("close"); es?.close(); es = null; setConnected(false); };
+    const disconnect = () => { report.drop(); if (es) report.mark("close"); es?.close(); es = null; setConnected(false); };
     const recover = (reason: string) => {
       if (!failures++) console.info("[class] recovering", reason);
       disconnect();
     };
     const open = () => {
       if (stop) return;
-      clearTimeout(retry);
+      clearTimeout(retry); retry = undefined;
       disconnect();
       channel = "";
       presence = Date.now();
@@ -47,9 +47,6 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
         if (stop || es !== stream) return;
         lastTraffic = Date.now();
         if (failures) console.info("[class] reopened");
-        failures = 0;
-        setConnected(true);
-        connectedHandler.current?.();
       };
       stream.onerror = () => {
         if (stop || es !== stream) return;
@@ -60,17 +57,21 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
       stream.addEventListener("room", (event) => {
         if (stop || es !== stream) return;
         const data = JSON.parse(event.data);
+        failures = 0;
         report.bind(data.trace);
         report.mark(opened ? "reopen" : "open", Date.now() - presence);
         opened = true;
         channel = data.channel;
         serverClock.current = data.now - Date.now();
+        setConnected(true);
+        connectedHandler.current?.();
       });
       for (const ev of EVENTS) stream.addEventListener(ev, (e) => {
         if (stop || es !== stream) return;
         lastTraffic = Date.now();
         const data = JSON.parse((e as MessageEvent).data);
         if (ev === "presence") {
+          report.hearing();
           report.mark("heartbeat", lastTraffic - presence);
           presence = lastTraffic;
         }
@@ -88,14 +89,14 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
       }
     };
     const check = () => {
-      if (!stop && es && !document.hidden && Date.now() - lastTraffic > STALE_MS) {
+      if (!stop && !document.hidden && !retry && (!es || Date.now() - presence > STALE_MS)) {
         report.mark("silent", Date.now() - lastTraffic);
         recover("heartbeat");
         open();
       }
     };
     const online = () => { report.mark("online"); if (!stop) open(); };
-    const offline = () => report.mark("offline");
+    const offline = () => { report.mark("offline"); disconnect(); clearTimeout(retry); };
     const resume = () => { if (!document.hidden) report.mark("resume"); };
     window.addEventListener("offline", offline);
     document.addEventListener("visibilitychange", resume);
@@ -112,7 +113,7 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
       document.removeEventListener("visibilitychange", resume);
       reconcile.current = () => {};
       window.removeEventListener("pageshow", restore);
-      clearTimeout(retry);
+      clearTimeout(retry); retry = undefined;
       clearInterval(watchdog);
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);

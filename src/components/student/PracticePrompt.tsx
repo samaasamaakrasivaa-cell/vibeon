@@ -85,6 +85,9 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
     }
     const wake = () => refresh(x=>x+1);
     const events = !lessonId ? new EventSource("/api/practice/events") : null;
+    events?.addEventListener("door", event => {
+      window.dispatchEvent(new CustomEvent("class-invite", {detail:JSON.parse(event.data).id}));
+    });
     if (events) events.onmessage=event=>{
       const data = JSON.parse(event.data);
       if (typeof data.readyId === "string") setDashboardReady(data.readyId);

@@ -3,7 +3,7 @@ export const signals = [
   "open", "reopen", "close", "error", "offline", "online", "resume",
   "heartbeat", "silent", "channel-change", "reconcile", "read-error",
   "repair-note", "repair-navigation", "receive-note", "receive-navigation",
-  "answer", "note", "snote", "show", "here", "notepoint",
+  "answer", "note", "snote", "show", "here", "notepoint", "other-room", "delivered", "waiting", "applied",
 ] as const;
 export type Signal = typeof signals[number];
 export function actionSignal(type: unknown, patch?: unknown): Signal | undefined {
