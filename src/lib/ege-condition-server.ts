@@ -58,12 +58,12 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   // Retain that exact source and its original placement fingerprint, rather
   // than invalidating a historical review because the Builder archived it.
   const pictures = (currentEssay.options as TaskOptions | null)?.images;
-  const carousel = (process.env.EGE_LINKED_SOURCE === "1" || process.env.EGE_WRITING_37 === "1") && imageAnswerOn(currentEssay) && Array.isArray(pictures) && pictures.length > 1;
+  const carousel = imageAnswerOn(currentEssay) && Array.isArray(pictures) && pictures.length > 1;
   const linkedSlide = imageAnswerOn(currentEssay)
     ? carousel ? slot && /^(0|[1-9]\d{0,3})$/.test(slot) ? Number(slot) : undefined : 0
     : images(currentEssay).length === 1 ? 0 : undefined;
-  if (carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
-  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}` + (carousel && slot ? ":slide:" + slot : "");
+  if ((process.env.EGE_LINKED_SOURCE === "1" || process.env.EGE_WRITING_37 === "1") && carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
+  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}` + (process.env.EGE_LINKED_SOURCE === "1" && carousel && slot ? ":slide:" + slot : "");
   const previous = await client.aiCache.findUnique({ where: { key }, select: { value: true } });
   const saved = egeConditionConfirmation.safeParse(previous?.value);
   const priorSources = new Set(saved.success ? conditionTaskIds(essay.id, saved.data.sourceId) ?? [] : []);
@@ -266,9 +266,13 @@ export async function conditionCards(client: Prisma.TransactionClient, scope: Sc
 }
 
 export function linkedSource(scope: Scope, cards: SourceCard[]) {
+  // Only the target itself can be automatic. Ranked neighbours are manual choices.
+  if (scope.letter && scope.essay.type === "essay" && !images(scope.essay).length &&
+      /(?:three|3)\s+questions/iu.test(scope.essay.content) && /100\s*[-–—]\s*140/u.test(scope.essay.content))
+    return lessonSourceId([{ taskId: scope.essay.id, slide: -1 }]);
   const slide = scope.linkedSlide;
   const pictures = (scope.essay.options as TaskOptions | null)?.images;
-  if (slide === undefined || (Array.isArray(pictures) && pictures.some(p => !p?.src))) return;
+  if (slide === undefined || (Array.isArray(pictures) && pictures.some(p => typeof p?.src !== "string" || !p.src))) return;
   if (cards.some(c => c.taskId === scope.essay.id && c.slide === slide && c.image))
     return lessonSourceId([{ taskId: scope.essay.id, slide }]);
 }

@@ -44,7 +44,8 @@ async function context(
     !criteriaSlot(task, input.slot) ||
     !data.lesson.student ||
     !data.lesson.teacherId ||
-    task.hidden
+    task.hidden ||
+    (task.options as { teacherOnly?: boolean } | null)?.teacherOnly
   )
     return;
   const source = ege38Source(data.work, task, answer, input.slot);
@@ -84,7 +85,7 @@ export async function GET(req: Request, { params }: Context) {
     previous: latest?.id ?? null,
     draft: latest?.draft,
     cards,
-    linked: linkedSource(scope, cards),
+    linked: linkedSource({ ...scope, letter: true }, cards),
   });
 }
 export async function POST(req: Request, { params }: Context) {

@@ -58,6 +58,25 @@ function summary(s: Report37) {
           </>
         )}
       </p>
+      <details>
+        <summary>Почему такой балл</summary>
+        <p>
+          37.WC.01 · При объёме менее 90 слов итог 0. От 155 слов оцениваются первые 140, для конца вопроса А4
+          возможен допуск одного слова.
+        </p>
+        {s.reason !== "SHORT" && (
+          <p>
+            37.SCORE.01 · Отсутствуют {s.signs?.filter((x) => x === "−").length}, частично раскрыты{" "}
+            {s.signs?.filter((x) => x === "±").length}. Для полного А4 нужны три разных уместных запроса.
+          </p>
+        )}
+        {!!s.k1 && (
+          <p>
+            К2 · 0–1 нарушение дают 2 балла, 2–3 дают 1, от 4 дают 0. К3 · По большей из двух групп ЛГ и ОП до 2
+            ошибок дают 2 балла, 3–4 дают 1, от 5 дают 0.
+          </p>
+        )}
+      </details>
     </div>
   );
 }
@@ -138,6 +157,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
     );
   const lang = language ?? languageFor(field ?? { text: original, spans: [] });
   const scope = scope37(lang);
+  const outdated = field && field.text !== original;
   const saved = !!state?.draft && JSON.stringify(lang) === JSON.stringify(state.draft.language);
   const ready = saved && !!prompt && prompt37.safeParse(prompt).success;
   const reviewed =
@@ -203,6 +223,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
       }
       const value: State = await r.json();
       setState({ ...state, ...value });
+      if (value.draft?.prompt) setPrompt(value.draft.prompt);
       setLanguage(value.draft?.language);
       setFacts(value.draft?.facts);
       notify(action === "publish" ? "Опубликовано ученику." : "Закрытый черновик сохранён.");
@@ -231,6 +252,11 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
       {state && (
         <fieldset disabled={busy}>
           <legend>1. Сверьте оригинал и пометки</legend>
+          {outdated && (
+            <p role="alert">
+              Верните исходный текст в редакторе. Изменённый ответ нельзя использовать для проверки.
+            </p>
+          )}
           <p>
             {scope.n} слов{" "}
             {scope.n >= 155
@@ -302,7 +328,7 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, o
           <button
             type="button"
             className="btn secondary"
-            disabled={lang.field.text !== original || saved}
+            disabled={!!outdated || lang.field.text !== original || saved}
             onClick={() => void act("language")}
           >
             Подтвердить полный ответ и сохранить пометки приватно

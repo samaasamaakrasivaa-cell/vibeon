@@ -1,4 +1,5 @@
 import "server-only";
+import { scrubWithMap } from "./ai/check-core";
 import { llmFor, scrub } from "./ai/gateway";
 import { modelsFor } from "./ai/models";
 import { provider } from "./ai/providers";
@@ -39,22 +40,34 @@ export async function propose37(
   }
   const model = modelsFor("check")[0];
   if (!model) throw Error("off");
+  const boundary = words.find((w) => w.n === 141);
+  const fragment = n >= 155 && boundary ? Array.from(language.field.text).slice(0, boundary.end).join("") : body;
+  const mapping = scrubWithMap(fragment, names);
   const payload = {
-    assignment: prompt.original,
-    requests: prompt.incoming,
-    focus: prompt.focus,
-    answer: body,
-    exception: n >= 155 ? words.find((w) => w.n === 141)?.quote : undefined,
+    assignment: scrub(prompt.original, names),
+    requests: prompt.incoming.map((q) => scrub(q, names)),
+    focus: scrub(prompt.focus, names),
+    answer: mapping.text,
+    exception: n >= 155 && boundary ? scrub(boundary.quote, names) : undefined,
     excluded: language.exclusions,
   };
   const result = await llmFor("check", { teacherId, userId: teacherId })(
     model,
     [
       { role: "system", content: system },
-      { role: "user", content: scrub(JSON.stringify(payload), names) },
+      { role: "user", content: JSON.stringify(payload) },
     ],
     { json: true, maxTokens: 3000, temperature: 0, timeoutMs: 35000, reasoning: "none", dataLogging: false },
   );
   if (result.incomplete) throw Error("incomplete");
-  return { model, facts: facts37.parse(JSON.parse(result.text)) };
+  const facts = facts37.parse(JSON.parse(result.text));
+  for (const finding of [...facts.aspects, ...facts.questions, ...facts.organisation]) {
+    if (!finding.quote) continue;
+    const i = mapping.text.indexOf(finding.quote);
+    if (i < 0 || i !== mapping.text.lastIndexOf(finding.quote)) throw Error("unverified quote");
+    const raw = fragment.slice(mapping.toOrig(i), mapping.toOrig(i + finding.quote.length, true));
+    if (scrub(raw, names) !== finding.quote) throw Error("partial placeholder");
+    finding.quote = raw;
+  }
+  return { model, facts };
 }

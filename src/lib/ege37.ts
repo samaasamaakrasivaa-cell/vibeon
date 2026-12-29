@@ -74,7 +74,12 @@ export const language37 = z
       )
       .max(100),
   })
-  .refine((x) => x.groups.length === x.field.spans.length);
+  .refine(
+    (x) =>
+      x.groups.length === x.field.spans.length &&
+      new Set(x.exclusions.map((e) => e.line)).size === x.exclusions.length &&
+      x.exclusions.every((e) => e.line <= x.field.text.split("\n").length),
+  );
 export type Language37 = z.infer<typeof language37>;
 export function scope37({ field: { text }, exclusions }: Language37) {
   const words: { quote: string; start: number; end: number; n: number; reason?: string }[] = [];
@@ -82,10 +87,14 @@ export function scope37({ field: { text }, exclusions }: Language37) {
     n = 0;
   for (const [i, line] of text.split("\n").entries()) {
     const reason = exclusions.find((e) => e.line === i + 1)?.reason;
+    let position = 0,
+      units = 0;
     for (const m of line.matchAll(
       /(?:\d{1,3}(?:[ \u00a0]\d{3})+(?!\d)|[\p{L}\p{N}]+(?:[-’'‑][\p{L}\p{N}]+)*)(?:[ \t]*\/[ \t]*[\p{L}\p{N}]+)*(?:[ \t]*%)?/gu,
     )) {
-      const start = offset + Array.from(line.slice(0, m.index)).length;
+      units += Array.from(line.slice(position, m.index)).length;
+      position = m.index;
+      const start = offset + units;
       words.push({ quote: m[0], start, end: start + Array.from(m[0]).length, n: reason ? 0 : ++n, reason });
     }
     offset += Array.from(line).length + 1;
