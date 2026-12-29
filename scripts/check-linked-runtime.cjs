@@ -88,10 +88,49 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal(b.status(), 200);
   assert.equal((await b.json()).originalImages[0], images[1].src);
 
+  // Browser has saved B's language review. Exercise the same authenticated
+  // endpoints for assessment and approval with an explicit synthetic condition.
+  const endpoint = "/api/homework/" + lessonId;
+  const read = async (page) => (await page.request.get(endpoint)).json();
+  const post = async (page, data) => (await page.request.post(endpoint, { data })).status();
+  const slotB = (view) => view.tasks.find(task => task.id === taskId).ege38Slots?.["1"];
+  const initial = await read(teacher);
+  assert.ok(slotB(initial).resumePartial);
+  const condition = {
+  variant: "38.1", text: "38.1 You are doing a project on how to improve Planet Z libraries. You found data from a survey conducted among Planet Z students. Comment on the survey data.\n"
+    + "The survey question: What should libraries prioritise? Choose one option.\n"
+    + "Use the following plan:\n– make an opening statement on the subject of the project;\n– select and report two or three facts;\n"
+    + "– make comparisons and give comments;\n– outline a possible problem and suggest a solution;\n– conclude with your opinion and reasons.",
+  data: "Opening hours — 42%\nStudy spaces — 28%\nFiction collection — 15%\nMusic collection — 9%\nGames — 6%",
+};
+  const context = ({version, answerKey, batchId}) => ({version, answerKey, batchId, taskId, slot:"1"});
+  assert.equal(await post(teacher, {...context(initial), type:"assessEge38", condition}), 200);
+  const assessed = await read(teacher);
+  const draft = slotB(assessed).draft;
+  assert.ok(draft?.id);
+  const approve = {...context(assessed), type:"publishEge38", assessmentId:draft.id,
+    marks:draft.marks, comments:draft.comments, choices:draft.review?.suggested};
   const updated = await db.aiCache.updateMany({
     where:{key,value:{equals:{version:first,enabled:true}}}, data:{value:{enabled:false,version:version()}}
   });
   assert.equal(updated.count,1);
+  const after = await read(teacher);
+  assert.equal(after.linkedCriteria, false);
+  assert.equal(slotB(after).draft.id, draft.id);
+  assert.equal(slotB(after).resumePartial, true);
+  assert.equal(slotB(await read(student))?.draft, undefined);
+  assert.equal(await post(student, approve), 403);
+  assert.equal(await post(teacher, {...approve, version:initial.version}), 409);
+  assert.equal(await post(teacher, {...approve, slot:"0"}), 409);
+  const replace = images => db.task.update({where:{id:taskId},data:{options:{answer:true, images}}});
+  await replace([images[0], {...images[1], caption:"Replaced source"}]);
+  assert.equal(await post(teacher, approve), 409);
+  assert.equal(slotB(await read(student))?.published, undefined);
+  await replace(images);
+  assert.equal(await post(teacher, approve), 200);
+  assert.equal(await post(teacher, approve), 409);
+  assert.equal(slotB(await read(student)).published.total, draft.total);
+  assert.equal(slotB(await read(teacher)).publishedDraftId, draft.id);
   await teacher.close();
   await freshPage();
   await noPartial();

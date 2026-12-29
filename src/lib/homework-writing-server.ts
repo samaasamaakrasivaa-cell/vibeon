@@ -105,6 +105,12 @@ export function writingSourceKey(source: WritingValues) {
 
 type WritingTask = { id: string; type: string; content: string; options?: unknown };
 
+// Server-owned continuation for one lesson, attempt and carousel slot.
+// ege38Source includes the field and answer, but not the image options.
+function partialSnapshot(lessonId: string, task: WritingTask, source: string) {
+  return createHash("sha256").update(JSON.stringify([lessonId, task.id, task.options, source])).digest("hex");
+}
+
 export function currentWritingPublication(work: WritingWork, task: WritingTask,
   answer: (WritingAnswer & { shownToStudent: boolean }) | undefined) {
   if (!answer || !writtenExercise(task)) return;
@@ -150,6 +156,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         const attemptKey = teacher ? ege38Source(work, task, current, slot) : null;
         const storeKey = criteriaStoreKey(task, slot);
         return (teacher || publication) ? {
+          resumePartial: !!attemptKey && task.type === "image" &&
+            work.ege38ByTask?.[storeKey]?.partialSnapshot === partialSnapshot(lesson.id, task, attemptKey),
           languageReady: !!publication?.language,
           attemptKey: attemptKey ?? undefined,
           languageRevision: writingLanguageRevision(attemptKey, slotLanguageField(publication?.language, slot)),
@@ -214,22 +222,33 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const slot = task && criteriaSlot(task, command.slot);
         if (!task || !criteriaWriting(task) || !slot) return { status: 404 } as const;
         const early = answerById.get(task.id);
-        const partialSlot = data.linked?.enabled && task.type === "image" &&
+        const storeKey = criteriaStoreKey(task, slot);
+        const review = work.ege38ByTask?.[storeKey];
+        const partialSlot = isHomeworkDraft(early?.payload) && task.type === "image" &&
           !work.exercises[task.id]?.revision && work.exercises[task.id]?.state !== "returned" &&
           !writingComplete(writingValues(task, early?.payload)) && !!ege38Source(work, task, early, slot);
         if (isHomeworkDraft(early?.payload) && !teacherCanGradeWriting(task, early?.payload) && !partialSlot) return { status: 409 } as const;
         const key = answerFor(task.id);
-        if (command.type === "publishLanguage")
+        const lockReview = partialSlot || !!review?.partialSnapshot;
+        if (lockReview) {
+          const [locked] = await tx.$queryRaw<Array<WritingTask>>`SELECT id, options, content, type FROM "Task" WHERE id = ${task.id} FOR SHARE`;
+          if (!locked || locked.type !== task.type || locked.content !== task.content ||
+              JSON.stringify(locked.options) !== JSON.stringify(task.options)) return { status: 409 } as const;
+        }
+        if (command.type === "publishLanguage" || lockReview)
           await tx.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId" = ${key.lessonInstanceId}
             AND "studentId" = ${key.studentId} AND "taskId" = ${key.taskId} FOR UPDATE`;
-        const answer = command.type === "publishLanguage"
+        const answer = command.type === "publishLanguage" || lockReview
           ? await tx.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: key } }) ?? undefined
           : answerById.get(task.id);
         const source = ege38Source(work, task, answer, slot);
-        if (!source || !answer) return { status: 409 } as const;
+        if (!source || !answer || (lockReview && source !== ege38Source(work, task, early, slot))) return { status: 409 } as const;
         const reviews = work.ege38ByTask ??= {};
-        const storeKey = criteriaStoreKey(task, slot);
-        const existing = reviews[storeKey]?.source === source ? reviews[storeKey] : undefined;
+        const existing = review?.source === source ? review : undefined;
+        const snapshot = partialSlot || existing?.partialSnapshot ? partialSnapshot(lesson.id, task, source) : undefined;
+        if (existing?.partialSnapshot && existing.partialSnapshot !== snapshot) return { status: 409 } as const;
+        if (partialSlot && (!data.linked?.enabled || command.type !== "publishLanguage") &&
+            (!existing?.partialSnapshot || existing.partialSnapshot !== snapshot)) return { status: 409 } as const;
         if (command.type === "publishLanguage") {
           if (command.attemptKey !== source) return { status: 409 } as const;
           const values = writingValues(task, answer.payload);
@@ -238,7 +257,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             return { status: 422 } as const;
           const language = { correct: false, fields: task.type === "essay" ? command.feedback.fields : { [slot]: field } };
           if (existing && JSON.stringify(existing.language) === JSON.stringify(language)) return { status: 200, version: work.version } as const;
-          reviews[storeKey] = { source, language, published: existing?.published, publishedDraftId: existing?.publishedDraftId };
+          reviews[storeKey] = { source, language, partialSnapshot: snapshot, published: existing?.published, publishedDraftId: existing?.publishedDraftId };
           const previous = work.exercises[task.id];
           if (task.type === "essay" && previous?.draft) work.exercises[task.id] = { ...previous, draft: undefined, draftSource: undefined };
         } else if (command.type === "publishManualEge38") {
@@ -490,6 +509,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     const saved = data.work.ege38ByTask?.[storeKey];
     const source = ege38Source(data.work, task, answer, slot);
     if (!saved || !source || source !== saved.source || !answer) return { status: 409 } as const;
+    if (saved.partialSnapshot && saved.partialSnapshot !== partialSnapshot(lessonId, task, source)) return { status: 409 } as const;
     if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id, slot),
         command.conditionBinding, command.condition)) return { status: 409 } as const;
     const text = writingValues(task, answer.payload)[slot];
@@ -518,7 +538,8 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
       const slot = task && criteriaSlot(task, command.slot);
       const saved = slot ? data.work.ege38ByTask?.[criteriaStoreKey(task, slot)] : undefined;
       if (!task || !slot || !saved || saved.pending?.id !== id || saved.source !== claim.source ||
-          ege38Source(data.work, task, data.answerById.get(task.id), slot) !== claim.source) return false;
+          ege38Source(data.work, task, data.answerById.get(task.id), slot) !== claim.source ||
+          (saved.partialSnapshot && saved.partialSnapshot !== partialSnapshot(lessonId, task, claim.source))) return false;
       if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id, slot),
           command.conditionBinding, command.condition)) return false;
       saved.draft = { ...result, id, repeats:command.repeats, condition: command.condition, conditionBinding: command.conditionBinding, method: ege38AssessmentMethod };

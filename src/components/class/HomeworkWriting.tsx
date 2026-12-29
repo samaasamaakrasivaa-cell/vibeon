@@ -613,8 +613,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     {work.tasks.map((task, index) => {
       if (focused && focused !== task.id) return null;
       const complete = !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values);
-      const partial = teacher && work.linkedCriteria && !complete && task.type === "image" && task.state !== "returned" &&
-        !task.hasRevision && Object.values(task.ege38Slots ?? {}).some(slot => slot?.attemptKey);
+      const partial = teacher && !complete && task.type === "image" && task.state !== "returned" &&
+        !task.hasRevision && Object.values(task.ege38Slots ?? {}).some(slot => slot?.attemptKey && (work.linkedCriteria || slot.resumePartial));
       const editing = teacher && (complete || partial) && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const essay = supportsMaterialAnswer(task.type) || task.type === "essay" || task.type === "image";
@@ -693,7 +693,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const { manual: manuallyAccepted, approved: accepted, rejected } = rowDecision(key);
           const matched = task.keyMatches?.[key] ?? false;
           const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
-          const rowEditing = editing && (!partial || !!task.ege38Slots?.[key]?.attemptKey) && !(task.keyMatches && (matched || accepted));
+          const slotState = task.ege38Slots?.[key];
+          const canReviewSlot = editing && (!partial || (slotState?.attemptKey && (work.linkedCriteria || slotState.resumePartial)));
+          const rowEditing = canReviewSlot && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
             {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
@@ -745,7 +747,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
               const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
               return <>
-                {editing && slotReview?.attemptKey && <div className={styles.reviewStages}>
+                {canReviewSlot && slotReview?.attemptKey && <div className={styles.reviewStages}>
                   {slotMatches ? <div className={styles.reviewStage}>
                     <div className={styles.actions}>
                       {!slotReady && <button type="button" className={`btn ${slotOpen ? "secondary" : "primary"}`} disabled={!slotReview.attemptKey}
