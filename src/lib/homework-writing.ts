@@ -155,7 +155,7 @@ export function unfinishedReview(task: { type: string; content: string; options?
   const previous: WritingAttempt = {
     ai, ai2, comment: saved.comment,
     partial: true, values, feedback: saved.published, returnedAt: saved.returnedAt ?? review.at,
-    legacyComment: typeof review.comment === "string" ? review.comment : undefined,
+    legacyComment: answer.shownToStudent && typeof review.comment === "string" ? review.comment : undefined,
   };
   return { comment: saved.comment, attempts: [previous] };
 }

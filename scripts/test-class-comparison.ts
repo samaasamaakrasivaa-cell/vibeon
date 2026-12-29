@@ -69,12 +69,13 @@ test("audio URLs stay private to this lesson and do not cross a fresh assignment
   const recording = "/api/class/lesson/recording/abcdefghijklmnopqrstuvwx.webm";
   const old = recording.replace("abc", "xyz");
   const speech = { ...task, type: "record" };
-  const submitted = { ...answer, shownToStudent: false, payload: { recording } };
+  const submitted = { ...answer, shownToStudent: false, teacherReview: { ok: true, comment: "private-note" }, payload: { recording } };
   const series: WritingWork = { version: 5, exercises: {}, previousRecordings: { essay: [{
     recording: old, review: { ok: false, private: "private-archive" }, at: "2026-01-01", comment: "Try again",
   }] } };
   const view = homeworkComparison(lesson, speech, submitted, series);
   assert.equal(view?.current.recording, recording);
+  assert.deepEqual(homeworkComparison(lesson, speech, { ...submitted, shownToStudent: true }, series)?.current.comments, ["private-note"]);
   assert.equal(view?.previous?.recording, old);
   assert.doesNotMatch(JSON.stringify(view), /private/);
   for (const url of [recording.replace("lesson", "other"), "https://example.test/a", recording + "?query=no"]) {

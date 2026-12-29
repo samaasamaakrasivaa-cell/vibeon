@@ -66,7 +66,7 @@ export function homeworkComparison(
     if (!accepted || aiDialogue(task)) return null;
     const recording = recordingFor(lesson.id, (answer.payload as { recording?: unknown } | null)?.recording);
     if (!recording) return null;
-    const result: Comparison = { title, current: { recording, comments: comments(review.comment) } };
+    const result: Comparison = { title, current: { recording, comments: comments(answer.shownToStudent ? review.comment : undefined) } };
     const recordings = work.previousRecordings?.[task.id] ?? [];
     const prior = recordings.at(-1);
     // Previous recordings predate the generation counter. Never pair a recording
@@ -92,7 +92,7 @@ export function homeworkComparison(
     answer.status === arrowStatus && !answer.teacherReview;
   if (!resolved && (!accepted || !answer.shownToStudent || (saved?.state && saved.state !== "accepted"))) return null;
   const keys = Object.keys(values);
-  const current = writingVersion(keys, values, publishedLanguage ?? (accepted ? saved?.published : undefined), saved?.comment, review?.comment);
+  const current = writingVersion(keys, values, publishedLanguage ?? (accepted ? saved?.published : undefined), saved?.comment, answer.shownToStudent ? review?.comment : undefined);
   const result: Comparison = { title, current };
   // "Assign again" clears exercises[task.id]. Never fall back to history or
   // scan backwards past a malformed snapshot or an incomplete legacy answer.
