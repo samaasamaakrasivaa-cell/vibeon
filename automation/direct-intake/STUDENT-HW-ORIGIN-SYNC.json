@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "411aa5060eac6123b95c2543bdbc85586e48e866",
     "branch": "codex/student/homework-origin-sync",
-    "next": "Reproduce and verify homework answer continuity on isolated synthetic lessons.",
-    "stage": "implementation"
+    "head_sha": "9b4442e40a12d31db5317ac5e085ad50119e7c3b",
+    "next": "Independent review of #693, check exact CI and interaction with #692 before integrating.",
+    "pr": 693,
+    "stage": "review",
+    "test_run": 52466419025
   },
   "release": null,
   "source": "direct",
