@@ -843,6 +843,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const sid = (x.sid as string | undefined) ?? own;
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
     if (ev === "writingPublished") {
+      if (x.profile === "ege37") {
+        if (!teacher && !mineOnly && typeof x.lessonId === "string")
+          window.dispatchEvent(new CustomEvent("ege37-refresh", { detail: x.lessonId }));
+        return;
+      }
       if (!mineOnly && typeof x.taskId === "string") {
         const key = JSON.stringify([sid, x.taskId]);
         setWritingSignals(prev => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));

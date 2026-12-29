@@ -223,7 +223,7 @@ export async function POST(req: Request, { params }: Context) {
     // A failed wake-up must not turn a committed publication into a retry.
     const learner = current.data.lesson.student?.user?.id;
     if (learner) signal(`ege37:${id}:${learner}`, "change", {});
-    await publishHomeworkChange(id, false).catch(() => undefined);
+    await publishHomeworkChange(id, false, { sid: current.where.studentId, taskId }).catch(() => undefined);
   }
   return response;
 }

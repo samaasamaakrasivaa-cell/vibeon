@@ -159,33 +159,44 @@ export function Ege37Review({ endpoint, taskId, batchId, slot, teacher, field, d
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void fetch(api + "?" + query + (teacher ? "" : "&view=published"), { cache: "no-store" })
-      .then(async (r) => {
-        if (!r.ok) throw Error();
-        const value: State = await r.json();
-        if (!active) return;
-        setState(value);
-        if (value.stale)
-          notify(
-            "Источник изменён или удалён. Заново выберите условие. Предыдущий разбор остался в истории.",
-          );
-        setLanguage(value.draft?.language);
-        setPrompt(value.draft?.prompt);
-        const selected = parseSourceId(value.draft?.prompt?.sourceId ?? "");
-        if (selected?.mode === "lesson")
-          setImages(
-            selected.items.flatMap((item) => {
-              const card = value.cards.find((c) => c.taskId === item.taskId && c.slide === item.slide);
-              return card?.image ? [card.image] : [];
-            }),
-          );
-        setFacts(draftFacts(value.draft));
-      })
-      .catch(() => {
-        if (active && !teacher) setState(undefined);
-        if (active && teacher) notify("Ответ недоступен. Обновите страницу.");
-      });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = (remaining: number) =>
+      void fetch(api + "?" + query + (teacher ? "" : "&view=published"), { cache: "no-store" })
+        .then(async (r) => {
+          if (!r.ok && r.status < 500 && !teacher) {
+            if (active) setState(undefined);
+            return;
+          }
+          if (!r.ok) throw Error();
+          const value: State = await r.json();
+          if (!active) return;
+          setState(value);
+          if (value.stale)
+            notify(
+              "Источник изменён или удалён. Заново выберите условие. Предыдущий разбор остался в истории.",
+            );
+          setLanguage(value.draft?.language);
+          setPrompt(value.draft?.prompt);
+          const selected = parseSourceId(value.draft?.prompt?.sourceId ?? "");
+          if (selected?.mode === "lesson")
+            setImages(
+              selected.items.flatMap((item) => {
+                const card = value.cards.find((c) => c.taskId === item.taskId && c.slide === item.slide);
+                return card?.image ? [card.image] : [];
+              }),
+            );
+          setFacts(draftFacts(value.draft));
+        })
+        .catch(() => {
+          if (active && !teacher) {
+            setState(undefined);
+            if (remaining > 0) retry = setTimeout(() => load(remaining - 1), remaining === 2 ? 1000 : 3000);
+          }
+          if (active && teacher) notify("Ответ недоступен. Обновите страницу.");
+        });
+    load(teacher ? 0 : 2);
     return () => {
+      clearTimeout(retry);
       active = false;
     };
   }, [open, api, query, teacher, revision]);
