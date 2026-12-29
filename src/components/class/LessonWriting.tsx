@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WritingValues, WritingField, WritingSpan } from "@/lib/homework-writing";
 import type { AnswerScope } from "@/lib/class/lesson-answers";
 import { Icon } from "../Icon";
@@ -8,6 +8,7 @@ import { FieldEditor, PublishedWritingFeedback } from "./HomeworkWriting";
 
 type Props = {
   lessonId: string; studentId: string; taskId: string; answerScope?: AnswerScope;
+  publication?: number; signal?: number; preview?: boolean;
   values: WritingValues; teacher: boolean; homework?: boolean;
 };
 type Fields = Record<string, WritingField>;
@@ -16,11 +17,39 @@ type Result = { version: string; fields?: Fields; suggestions?: Record<string, W
 export function LessonWriting(props: Props) {
   const identity = JSON.stringify([props.homework, props.lessonId, props.studentId, props.taskId, props.answerScope, props.values]);
   const [opened, setOpened] = useState("");
-  return <Panel key={identity} {...props} changed={!!opened && opened !== identity}
+  const [published, setPublished] = useState<{ identity: string; fields: Fields }>();
+  const checked = useRef("");
+  const { publication, signal, lessonId, studentId, taskId, homework, answerScope, values } = props;
+  const hint = JSON.stringify([lessonId, studentId, taskId, homework, answerScope, publication, signal]);
+  const body = JSON.stringify({ type: "read", studentId, taskId, homework, answerScope, values });
+  const empty = !Object.values(values).some(text => text.trim());
+  useEffect(() => {
+    // One validated read per publication, not a request per keystroke. Never
+    // replace an in-progress editor with an older response from the network.
+    if (empty || (!publication && !signal) || checked.current === hint) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/writing`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        });
+        if (!response.ok && response.status !== 409) return;
+        const result: Result = await response.json();
+        if (controller.signal.aborted) return;
+        checked.current = hint;
+        setPublished(result.fields ? { identity, fields: result.fields } : undefined);
+      } catch { /* Manual read remains available if the network fails. */ }
+    }, 150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [body, empty, hint, identity, lessonId, publication, signal]);
+  return <Panel key={identity} published={published?.identity === identity ? published.fields : undefined}
+    onPublished={fields => setPublished({ identity, fields })} {...props} changed={!!opened && opened !== identity}
     onOpen={() => setOpened(identity)} />;
 }
 
-function Panel({ homework, lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
+function Panel({ published, onPublished, preview, homework, lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
+  published?: Fields; onPublished: (fields: Fields) => void;
   changed: boolean; onOpen: () => void;
 }) {
   const [fields, setFields] = useState<Fields>();
@@ -28,7 +57,7 @@ function Panel({ homework, lessonId, studentId, taskId, answerScope, values, tea
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const empty = !Object.values(values).some(text => text.trim());
-  if (empty && !teacher) return null;
+  if ((empty && !teacher) || (preview && !published)) return null;
   const pending = fields && Object.values(fields).some(field => field.spans.some(span => span.ai));
   async function run(type: "read" | "ai" | "publish") {
     setBusy(type);
@@ -47,13 +76,14 @@ function Panel({ homework, lessonId, studentId, taskId, answerScope, values, tea
       if (!response.ok) throw new Error();
       const result: Result = await response.json();
       if (type === "publish") {
+        if (fields) onPublished(fields);
         setMessage("Пометки отправлены ученику.");
         setFields(undefined);
         return;
       }
       setVersion(result.version);
       if (!teacher) {
-        setFields(result.fields);
+        if (result.fields) onPublished(result.fields);
         if (!result.fields) setMessage("Для этого ответа пока нет пометок.");
         return;
       }
@@ -78,7 +108,7 @@ function Panel({ homework, lessonId, studentId, taskId, answerScope, values, tea
     <div className="flex flex-wrap gap-2 items-center">
       {teacher && <button className="btn tinted sm" type="button" disabled={empty || !!busy} onClick={() => void run("ai")}>
         <Icon name="spark" size="sm" />{busy === "ai" ? "Проверяем…" : "Проверить с ИИ"}</button>}
-      {empty ? <span className="small muted">Ждём ответ ученика</span> : !fields &&
+      {empty ? <span className="small muted">Ждём ответ ученика</span> : !fields && (teacher || !published) &&
         <button className="btn plain sm" type="button" disabled={!!busy} onClick={() => void run("read")}>
           {teacher ? "Проверить вручную" : "Пометки учителя"}</button>}
       {fields && <button className="btn plain sm" type="button" disabled={!!busy}
@@ -86,14 +116,19 @@ function Panel({ homework, lessonId, studentId, taskId, answerScope, values, tea
     </div>
     {changed && teacher && !empty && <span className="small muted">Ответ изменился. Проверьте новую версию.</span>}
     {message && <span className="small muted" role="status">{message}</span>}
+    {!fields && published && <section aria-label="Опубликованные пометки">
+      {Object.entries(published).map(([key, field], i) => field.text.trim() && <div key={key}>
+        {Object.keys(published).length > 1 && <b>Ответ {i + 1}</b>}
+        <PublishedWritingFeedback original={values[key]} field={field} />
+      </div>)}
+    </section>}
     {fields && <fieldset className="border-0 p-0 min-w-0" disabled={!!busy}>
       {teacher && <p className="small muted">Черновик виден только вам. При изменении ответа потребуется новая проверка.</p>}
       {Object.entries(fields).map(([key, field], i) => field.text.trim() && <div key={key}>
         {Object.keys(fields).length > 1 && <b>Ответ {i + 1}</b>}
-        {teacher ? <FieldEditor field={field} label={`Ответ ${i + 1}`} readOnly color="orange"
+        <FieldEditor field={field} label={`Ответ ${i + 1}`} readOnly color="orange"
           update={value => setFields({ ...fields, [key]: value })}
           accept={span => setFields({ ...fields, [key]: { ...field, spans: field.spans.map(s => s === span ? { ...s, ai: false } : s) } })} />
-          : <PublishedWritingFeedback original={values[key]} field={field} />}
       </div>)}
       {teacher && <div className="flex flex-wrap gap-2 items-center mt-2">
         <button className="btn primary sm" type="button" disabled={pending || !!busy} onClick={() => void run("publish")}>Отправить ученику</button>

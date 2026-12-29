@@ -43,8 +43,16 @@ module.exports = async ({ teacher, student, lessonId }) => {
       await button(t, "Добавить пометку").waitFor();
       await button(t, "Закрыть без отправки").click();
     }
+    // Keep the real mock AI request and version, then add one proposal to reject.
+    if (type === "open") await teacher.route("**/writing", async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.suggestions[0].push({ kind: "grammar", start: 8, end: 11, replacement: "dog", ai: true });
+      await route.fulfill({ response, json });
+    }, { times: 1 });
+
     await button(t, ai).click();
-    await button(t, "Отклонить").waitFor();
+    await button(t, "Отклонить").first().waitFor();
     assert(await button(t, "Отправить ученику").isDisabled());
     if (type !== "open") {
       if (type === "image") {
@@ -59,16 +67,33 @@ module.exports = async ({ teacher, student, lessonId }) => {
     assert.equal((await post(student, { type: "ai" })).status(), 403);
     assert.equal((await post(student, { type: "read" }).then(r => r.json())).fields, null);
     const draft = await post(teacher, { type: "read" }).then(r => r.json());
+    await button(t, "Отклонить").last().click();
     await button(t, "Принять").click();
     await button(t, "Отправить ученику").click();
     await t.getByText("Пометки отправлены ученику.").waitFor();
-    await button(s, "Пометки учителя").click();
+    const publishedMark = parent => parent.locator('section[aria-label="Опубликованные пометки"] .pl-error-mark');
+    await Promise.all([publishedMark(t).waitFor(), publishedMark(s).waitFor()]);
+    assert.equal(await publishedMark(s).count(), 1);
+    await button(teacher, "Вид ученика").click();
+    const frame = teacher.frameLocator(".cls-preview iframe");
+    const preview = frame.locator("#task-" + base.taskId);
+    await publishedMark(preview).waitFor({ timeout: 12000 });
+    assert.equal(await button(preview, ai).count(), 0);
+    assert.equal(await button(preview, "Отправить ученику").count(), 0);
+    await Promise.all([teacher.reload(), student.reload()]);
+    await Promise.all([connected(teacher), connected(student)]);
+    await Promise.all([publishedMark(t).waitFor(), publishedMark(s).waitFor()]);
+    await button(t, "Проверить вручную").click();
+    await button(t, "Отправить ученику").click();
+    await t.getByText("Пометки отправлены ученику.").waitFor();
+    await publishedMark(t).waitFor();
     await s.locator(".pl-error-mark").first().click();
     await s.getByText("I have", { exact: true }).first().waitFor();
     const previous = await post(student, { type: "read" }).then(r => r.json());
     assert.equal((await post(teacher, { type: "publish", fields: previous.fields, version: draft.version })).status(), 409);
     assert.equal((await post(student, { type: "publish", ...previous })).status(), 403);
     assert.equal(previous.fields[0].spans[0].replacement, "I have");
+    assert.equal(previous.fields[0].spans.length, 1);
     await s.locator("textarea").first().fill("We have a cat.");
     await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "We have a cat.", tasks.open.id);
     assert.equal((await post(teacher, { type: "publish", ...previous })).status(), 409);
