@@ -1985,10 +1985,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
   };
 
   // задание сделано — мягкий зелёный фон: видно, с чем уже поработали. В группе — когда сделали все ученики
-  const doneBy = (task: CTask, a: Record<string, unknown> | undefined) => { const st = progressOf(task, a); return !!st && st.length > 0 && summary(st).done; };
+  const doneBy = (task: CTask, sid: string) => {
+    const a = ansBy[sid]?.[task.id];
+    const assignment = reviewAssignmentFor(sid);
+    // The same checked assignment may contain skipped rows. Its completion
+    // must agree with Homework, without marking the skipped answers correct.
+    if (assignment && isAssignedHomeworkTask(task, assignment) && TYPES[task.type].checkable && canRecoverLessonAnswer(task, true))
+      return revBy[sid]?.[task.id]?.ok !== false && homeworkTaskDone(task, a) === true;
+    const st = progressOf(task, a);
+    return !!st && st.length > 0 && summary(st).done;
+  };
   const isDone = (task: CTask) => gTeacher
-    ? d.group!.members.length > 0 && d.group!.members.every((m) => doneBy(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined))
-    : doneBy(task, answers[task.id] as Record<string, unknown> | undefined);
+    ? d.group!.members.length > 0 && d.group!.members.every(m => doneBy(task, m.sid))
+    : doneBy(task, viewSid);
   const timesOf = (task: CTask) => (gTeacher ? d.byStudent?.[sidFor(task) ?? ""]?.times : d.times)?.[task.id];
   const hwTime = hwTasks.reduce((a, x) => a + (timesOf(x)?.[1] ?? 0), 0);
   // Время рядом с заданием домашки (учителю): сколько внимания ученик уделил заданию вне урока.

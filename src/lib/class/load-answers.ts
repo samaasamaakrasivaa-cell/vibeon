@@ -3,7 +3,7 @@ import type { Answer } from "@prisma/client";
 import { db } from "@/lib/db";
 import { carriedAnswers, isEmptyPayload } from "./carry";
 
-type Participant = { id: string; studentId: string | null };
+type Participant = { teacherId: string | null; id: string; studentId: string | null };
 
 export async function loadClassAnswers(
   slot: Participant[], ids: string[], templateId: string | null, before: Date,
@@ -14,9 +14,9 @@ export async function loadClassAnswers(
   let carriedFrom: Date | null = null;
   if (templateId) {
     const lessonIds = slot.map(({ id }) => id);
-    for (const { id, studentId } of slot) {
+    for (const { id, studentId, teacherId } of slot) {
       if (!studentId || !ids.includes(id)) continue;
-      const base = await carriedAnswers({ lessonIds, studentId, templateId, before });
+      const base = await carriedAnswers({ lessonIds, teacherId, studentId, templateId, before });
       for (const [taskId, carried] of base) {
         const index = allRows.findIndex((a) => a.lessonInstanceId === id && a.taskId === taskId && a.studentId === studentId);
         const current = allRows[index];

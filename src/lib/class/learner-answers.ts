@@ -5,7 +5,7 @@ import { isAssignedHomeworkTask } from "@/lib/homework-review";
 import { readWritingWork } from "@/lib/homework-writing";
 import { builderRevision } from "@/lib/tasks/builder-revision";
 import { classroomHomework } from "./homework-template";
-import { isEmptyPayload } from "./carry";
+import { carriedAnswers, isEmptyPayload } from "./carry";
 import { publicClassState } from "./public-state";
 import { canRecoverLessonAnswer, publicLearnerAnswer, type LearnerAnswerSnapshot } from "./lesson-answers";
 
@@ -43,12 +43,9 @@ export async function loadLearnerAnswers(access: NonNullable<Awaited<ReturnType<
     // Same carried-answer semantics as the initial view, only for this learner.
     const missing = eligible.map(task => task.id).filter(id => !snapshot.scopes[id].assigned && !Object.hasOwn(snapshot.answers, id));
     if (missing.length) {
-      const carried = await tx.answer.findMany({ where: { studentId: sid, taskId: { in: missing },
-        lessonInstanceId: { notIn: access.slot.map(({ id }) => id) },
-        lessonInstance: { templateId, startsAt: { lt: host.startsAt } } },
-        select: { taskId: true, payload: true }, orderBy: { lessonInstance: { startsAt: "desc" } }, take: 2000 });
-      for (const row of carried) if (!Object.hasOwn(snapshot.answers, row.taskId) && !isEmptyPayload(row.payload))
-        snapshot.answers[row.taskId] = publicLearnerAnswer(row.payload as Record<string, unknown>);
+      const carried = await carriedAnswers({ studentId: sid, teacherId: access.host.teacherId, templateId,
+        before: host.startsAt, lessonIds: access.slot.map(({ id }) => id), taskIds: missing }, tx);
+      for (const [id, row] of carried) snapshot.answers[id] = publicLearnerAnswer(row.payload as Record<string, unknown>);
     }
     return snapshot;
   }, { isolationLevel: "RepeatableRead" });
