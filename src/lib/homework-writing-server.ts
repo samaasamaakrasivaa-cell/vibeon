@@ -111,6 +111,14 @@ function partialSnapshot(lessonId: string, task: WritingTask, source: string) {
   return createHash("sha256").update(JSON.stringify([lessonId, task.id, task.options, source])).digest("hex");
 }
 
+export function hasPartialReview(lessonId: string, work: WritingWork, task: WritingTask, answer?: WritingAnswer) {
+  return task.type === "image" && criteriaSlots(task).some(slot => {
+    const saved = work.ege38ByTask?.[criteriaStoreKey(task, slot)];
+    return !!saved?.partialSnapshot && saved.source === ege38Source(work, task, answer, slot) &&
+      saved.partialSnapshot === partialSnapshot(lessonId, task, saved.source);
+  });
+}
+
 export function currentWritingPublication(work: WritingWork, task: WritingTask,
   answer: (WritingAnswer & { shownToStudent: boolean }) | undefined) {
   if (!answer || !writtenExercise(task)) return;
@@ -159,7 +167,10 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
           resumePartial: !!attemptKey && task.type === "image" &&
             work.ege38ByTask?.[storeKey]?.partialSnapshot === partialSnapshot(lesson.id, task, attemptKey),
           languageReady: !!publication?.language,
-          attemptKey: attemptKey ?? undefined,
+          // Bind the very first language save to the material seen in this tab.
+          // Keep the stored publication and speaking revision keys compatible.
+          attemptKey: attemptKey && task.type === "image" && isHomeworkDraft(current?.payload) && !writingComplete(values)
+            ? partialSnapshot(lesson.id, task, attemptKey) : attemptKey ?? undefined,
           languageRevision: writingLanguageRevision(attemptKey, slotLanguageField(publication?.language, slot)),
           draft: teacher && publication ? work.ege38ByTask?.[storeKey]?.draft : undefined,
           published: publication?.report,
@@ -250,7 +261,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         if (partialSlot && (!data.linked?.enabled || command.type !== "publishLanguage") &&
             (!existing?.partialSnapshot || existing.partialSnapshot !== snapshot)) return { status: 409 } as const;
         if (command.type === "publishLanguage") {
-          if (command.attemptKey !== source) return { status: 409 } as const;
+          if (command.attemptKey !== (partialSlot ? snapshot : source)) return { status: 409 } as const;
           const values = writingValues(task, answer.payload);
           const field = command.feedback.fields[slot];
           if (!sameKeys(values, command.feedback.fields) || !field || field.text !== values[slot])
@@ -261,7 +272,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           const previous = work.exercises[task.id];
           if (task.type === "essay" && previous?.draft) work.exercises[task.id] = { ...previous, draft: undefined, draftSource: undefined };
         } else if (command.type === "publishManualEge38") {
-          if (!existing || command.attemptKey !== source) return { status: 409 } as const;
+          if (!existing || command.attemptKey !== (partialSlot ? snapshot : source)) return { status: 409 } as const;
           const original = writingValues(task, answer.payload)[slot];
           const { volume, words, evaluatedWords, uncertainBoundary } = ege38Volume(original);
           if (!evaluatedWords && command.marks.k1 > 0) return { status: 422 } as const;

@@ -148,7 +148,7 @@ export type ClassData = {
   compare?: {taskId: string; generation?: number};
   discussionByLesson?: Record<string, { links?: LessonLinks; compareIds?: string[]; priorities?: Record<string,PriorityState & {editable:boolean}>; previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string }>>; history?: Record<string, PastHomework[]>; bookmarks?: string[]; summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report; speaking4Slots?: Record<string, Speaking4Report>;
+    resumePartial?: boolean; comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report; speaking4Slots?: Record<string, Speaking4Report>;
   }>>;
   linkedCriteria?: boolean;
   writingSnapshotAt: number;
@@ -2443,7 +2443,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               publication={d.writingHints?.[annotationKey]} signal={writingSignals[annotationKey]} preview={d.preview}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
           {teacher && criteriaWriting(task) && ((annotateDraft && writingComplete(writingValues(task, answer))) ||
-            (d.linkedCriteria && writing && task.type === "image" && assignedHwIds.has(task.id) && (!gTeacher || sid) &&
+            ((d.linkedCriteria || writingCard?.resumePartial) && writing && task.type === "image" && assignedHwIds.has(task.id) && (!gTeacher || sid) &&
              !returnedHomework.has(task.id) && !writingComplete(writingValues(task, answer)) &&
              Object.values(writingValues(task, answer)).some(value => value.trim()))) &&
             <Link className="small mt-2 inline-block" prefetch={false}
