@@ -20,6 +20,12 @@ for (let i = 0; i < 729; i++) {
   const score = k1For(signs);
   assert.equal(score, matrix[signs.filter((s) => s === "−").length]?.[signs.filter((s) => s === "±").length] ?? 0);
   counts[score]++;
+  for (let j = 0; j < 6; j++) {
+    assert.equal(k1For([...signs.slice(j), ...signs.slice(0, j)]), score);
+    const improved = signs.slice();
+    improved[j] = signs[j] === "−" ? "±" : "+";
+    assert(k1For(improved) >= score);
+  }
 }
 assert.deepEqual(counts, [435, 287, 7]);
 const lang = (text: string): Language37 => ({ field: { text, spans: [] }, groups: [], exclusions: [] });
@@ -35,7 +41,7 @@ const facts = (): Facts37 => ({
   organisation: [],
 });
 const sample = (n: number) => lang("Emma Who came? Where? When?" + " word".repeat(n - 5));
-for (const n of [89, 90, 99, 100, 140, 141, 154, 155]) {
+for (const n of [89, 90, 99, 100, 139, 140, 141, 154, 155]) {
   const scope = scope37(sample(n));
   assert.equal(scope.n, n);
   assert.equal(scope37(lang(scope.body)).n, n >= 155 ? 140 : n);
@@ -59,15 +65,27 @@ assert("signs" in two && two.signs[3] === "±");
 other.questions.push({ ...other.questions[1], quote: "Who came?", intent: "Who?" });
 const three = assess37(sample(100), other);
 assert("signs" in three && three.signs[3] === "+");
-for (const lg of [0, 2, 3, 4, 5])
-  for (const op of [0, 2, 3, 4, 5]) {
+for (const lg of [0, 1, 2, 3, 4, 5, 6])
+  for (const op of [0, 1, 2, 3, 4, 5, 6]) {
     const work = sample(100);
     for (let i = 0; i < lg + op; i++) {
       work.field.spans.push({ start: i, end: i + 1, kind: "grammar" });
       work.groups.push({ route: i < lg ? "LG" : "OP", group: String(i) });
     }
     const max = Math.max(lg, op);
-    assert.equal(assess37(work, facts()).k3, max < 3 ? 2 : max < 5 ? 1 : 0);
+    for (let org = 0; org <= 5; org++) {
+      const evidence = facts();
+      evidence.organisation = Array.from({ length: org }, (_, i) => ({
+        quote: "Emma",
+        why: "test",
+        group: String(i),
+        fix: "",
+      }));
+      const r = assess37(work, evidence);
+      assert.equal(r.k1, 2);
+      assert.equal(r.k2, org < 2 ? 2 : org < 4 ? 1 : 0);
+      assert.equal(r.k3, max < 3 ? 2 : max < 5 ? 1 : 0);
+    }
     work.groups.forEach((g) => (g.group = "one"));
     assert.equal(assess37(work, facts()).k3, 2);
     work.field.spans.forEach((s) => (s.countsAsError = false));
