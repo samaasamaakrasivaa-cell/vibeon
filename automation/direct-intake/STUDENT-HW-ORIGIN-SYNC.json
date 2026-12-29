@@ -8,9 +8,10 @@
     "base_sha": "3492a262125d0eb3b23a7a2df4abb7729b0cbfc0",
     "branch": "codex/student/homework-origin-sync",
     "head_sha": "4b79d96c733534b8e316f8618cdb982741fa1027",
-    "next": "Repeat independent privacy review with Builder before any integration.",
+    "merge_sha": "704879acb1ae0162faee2e2da4c84d06c85273a7",
+    "next": "Verify push 52471557638, exact SHA on site and released image acceptance.",
     "pr": 693,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 52469421339
   },
   "release": null,
