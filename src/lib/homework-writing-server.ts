@@ -2,6 +2,7 @@ import { materialWriting } from "@/lib/tasks/image-answer";
 import { recordHomeworkActions, type HomeworkSignal } from "./homework-evidence";
 import { decisionIssue, languageChoices, groupCounts } from "./ege-language-groups";
 import "server-only";
+import { linkedPolicy } from "./linked-runtime";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
@@ -87,7 +88,7 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
     const restored = legacyWritingReturn(task, work.exercises[task.id], answerById.get(task.id));
     if (restored) work.exercises[task.id] = restored;
   }
-  return { lesson, homework, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources),
+  return { linked: user.role === "TEACHER" ? await linkedPolicy(client) : undefined, lesson, homework, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources),
     work, batch, batches };
 }
 
@@ -95,7 +96,7 @@ export async function writingEgeConditionScope(client: Prisma.TransactionClient,
   data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, taskId: string, slot?: string) {
   const essay = data.tasks.find((task) => task.id === taskId && criteriaWriting(task));
   return essay && data.lesson.teacherId
-    ? egeConditionScope(client, data.lesson.teacherId, essay, data.homework, data.batch?.taskIds, false, slot) : null;
+    ? egeConditionScope(client, data.lesson.teacherId, essay, data.homework, data.batch?.taskIds, false, slot, data.linked) : null;
 }
 
 export function writingSourceKey(source: WritingValues) {
@@ -133,7 +134,7 @@ export function savedHomeworkDone(data: NonNullable<Awaited<ReturnType<typeof lo
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
   const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey, batch } = data;
   return {
-    linkedCriteria: process.env.EGE_LINKED_SOURCE === "1", id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
+    linkedCriteria: teacher && !!data.linked?.enabled, id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
     outstanding: data.assigned.filter((task) => priorityState(lesson.live,task.id,work.history?.[task.id]?.length??0).priority==="essential" && (savedHomeworkDone(data, task) === false ||
       work.exercises[task.id]?.state === "returned")).map(({ id }) => id),
@@ -213,7 +214,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const slot = task && criteriaSlot(task, command.slot);
         if (!task || !criteriaWriting(task) || !slot) return { status: 404 } as const;
         const early = answerById.get(task.id);
-        const partialSlot = process.env.EGE_LINKED_SOURCE === "1" && task.type === "image" &&
+        const partialSlot = data.linked?.enabled && task.type === "image" &&
           !work.exercises[task.id]?.revision && work.exercises[task.id]?.state !== "returned" &&
           !writingComplete(writingValues(task, early?.payload)) && !!ege38Source(work, task, early, slot);
         if (isHomeworkDraft(early?.payload) && !teacherCanGradeWriting(task, early?.payload) && !partialSlot) return { status: 409 } as const;
