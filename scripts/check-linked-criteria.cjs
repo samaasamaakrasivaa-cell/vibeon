@@ -1,0 +1,68 @@
+const assert = require("node:assert/strict");
+const { PrismaClient } = require("node:module").createRequire("/app/package.json")("@prisma/client");
+
+module.exports = async ({ teacher, student, lessonId, taskId }) => {
+  assert.equal(process.env.AI_PROVIDER, "mock");
+  const db = new PrismaClient();
+  const { studentId, teacherId } = await db.lessonInstance.findUniqueOrThrow({ where: { id: lessonId } });
+  const prompt =
+    "From: Emma\nHow are you? Where are you? What do you like?\nAsk three questions about the school. Write 100–140 words.";
+  const text =
+    "Dear Emma,\nThanks for writing. I am fine. I am at home. I like music." +
+    " We study English and enjoy music every morning.".repeat(9) +
+    "\nIs it big? How many students are there? Where is it?\nWrite soon!\nBest wishes,\nAlex";
+  const images = [0, 1].map((i) => ({
+    src: "/api/files/2026/12/" + String(i).repeat(24) + ".png",
+    caption: i ? prompt : prompt.replace("Emma", "Amy"),
+  }));
+  for (const { src } of images)
+    await db.upload.create({
+      data: { path: src.slice(11), ownerId: teacherId, name: "test.png", mime: "image/png", size: 200 },
+    });
+  await db.task.update({ where: { id: taskId }, data: { type: "image", options: { answer: true, images } } });
+  await db.homework.update({ where: { lessonInstanceId: lessonId }, data: { taskIds: [taskId] } });
+  const payload = { hwDraft: true, val: { 0: "", 1: text } };
+  const answer = await db.answer.upsert({
+    where: { lessonInstanceId_taskId_studentId: { lessonInstanceId: lessonId, taskId, studentId } },
+    create: { lessonInstanceId: lessonId, taskId, studentId, payload, status: "DRAFT" },
+    update: { payload, status: "DRAFT" },
+  });
+
+  await teacher.goto("/class/"+lessonId+"?tab=homework&err=0#task-"+taskId);
+  await teacher.getByRole("link",{name:"Открыть проверку по критериям"}).click({timeout:15000});
+  const click = (name) => teacher.getByRole("button", { name, exact: true }).last().click({ timeout: 12000 });
+  const trigger=teacher.getByRole("button",{name:"Проверить работу по критериям",exact:true});
+  await trigger.waitFor({timeout:15000});
+  assert.equal(await trigger.count(),1);
+  assert.equal(await teacher.getByRole("button",{name:"Принять упражнение"}).count(),0);
+  await click("Проверить работу по критериям");
+  const opened = (name) =>
+    teacher.waitForResponse(
+      (r) =>
+        r.url().endsWith("/" + name) &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON().action === "read",
+      { timeout: 13000 },
+    );
+  const writing = opened("ege-condition");
+  await click("ЕГЭ · Writing №38");
+  await click("Оценить с помощью ИИ");
+  const a = await writing;
+  assert.equal(a.status(), 200);
+  assert.equal((await a.json()).originalImages[0], images[1].src);
+  const speaking = opened("speaking4");
+  await click("ЕГЭ · Speaking №4");
+  const b = await speaking;
+  assert.equal(b.status(), 200);
+  assert.equal((await b.json()).originalImages[0], images[1].src);
+
+
+  const latest=await db.answer.findUniqueOrThrow({where:{id:answer.id}});
+  assert.equal(latest.status,"DRAFT");
+  assert.deepEqual(latest.payload,payload);
+  for(const path of ["ege-condition","speaking4"]){
+    const req=await student.request.get("/api/homework/"+lessonId+"/"+path+"?task="+taskId+"&slot=1");
+    assert.equal(req.status(),403);
+  }
+  await db.$disconnect();
+};

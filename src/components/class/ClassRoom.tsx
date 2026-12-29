@@ -148,6 +148,7 @@ export type ClassData = {
   writingCards?: Record<string, Record<string, {
     comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report; speaking4Slots?: Record<string, Speaking4Report>;
   }>>;
+  linkedCriteria?: boolean;
   writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
@@ -2417,7 +2418,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <LessonWriting key={sid} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
               publication={d.writingHints?.[annotationKey]} signal={writingSignals[annotationKey]} preview={d.preview}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
-          {annotateDraft && teacher && criteriaWriting(task) && writingComplete(writingValues(task, answer)) &&
+          {teacher && criteriaWriting(task) && ((annotateDraft && writingComplete(writingValues(task, answer))) ||
+            (d.linkedCriteria && writing && task.type === "image" && assignedHwIds.has(task.id) && (!gTeacher || sid) &&
+             !returnedHomework.has(task.id) && !writingComplete(writingValues(task, answer)) &&
+             Object.values(writingValues(task, answer)).some(value => value.trim()))) &&
             <Link className="small mt-2 inline-block" prefetch={false}
               href={`/homework/${writingLessonId}?${new URLSearchParams({ edit: task.id, historyFrom: d.homeworkHistoryFrom ?? d.id })}`}>
               Открыть проверку по критериям

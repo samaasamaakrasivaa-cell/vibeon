@@ -120,7 +120,7 @@ export function Speaking4Condition({
   const saved = sameTask && !Object.keys(edits).length && JSON.stringify(draft) === JSON.stringify(confirmed?.condition);
   const saveGuide = sameTask && (JSON.stringify(options) !== JSON.stringify(confirmed?.options) ||
     (!!guide?.statement && !confirmed?.condition.guide?.statement));
-  const command = { taskId, batchId, sourceId: selected, sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
+  const command = { taskId, slot, batchId, sourceId: selected, sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
     expectedBinding: state?.previousBinding };
   const factsForAI = draft && { topic: draft.topic, plan: draft.plan, photos: draft.photos };
   const manual = JSON.stringify({ ...command, draft: factsForAI });
@@ -137,7 +137,7 @@ export function Speaking4Condition({
   async function run(action: "read" | "confirm", id = selected, upload?: SourceUpload) {
     if (!state || busy || !id) return false;
     if (action === "read" && draft && !saved && !window.confirm("Заменить несохранённый черновик?")) return false;
-    const command = { taskId, batchId, sourceId: id, action };
+    const command = { taskId, slot, batchId, sourceId: id, action };
     setBusy(true);
     setError("");
     try {
@@ -234,7 +234,7 @@ export function Speaking4Condition({
         {state && (
           <>
             <EgeSourcePicker
-              cards={state.cards ?? []}
+              linked={state.linked} cards={state.cards ?? []}
               value={preview || sameTask ? selected : ""}
               speaking
               busy={busy}
