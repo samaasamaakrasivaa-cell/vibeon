@@ -8,7 +8,7 @@ export function learnerRoomEvent(event: string, data: unknown, own: string | nul
   const { sid, who } = (data ?? {}) as { sid?: string | null; who?: string };
   if (event === "note" && who === "teacher") return true;
   if (event === "notepoint" && sid === null) return true;
-  if (["word", "answer", "review", "retry", "snote", "note", "notepoint"].includes(event))
+  if (["writingPublished", "word", "answer", "review", "retry", "snote", "note", "notepoint"].includes(event))
     return !!own && sid === own;
   return event !== "classPosition";
 }

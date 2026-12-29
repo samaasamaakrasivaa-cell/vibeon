@@ -97,7 +97,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     db.answer.findMany({ where: { lessonInstanceId: { in: ids } } }),
     db.aiReview.findMany({
       where: { teacherId: teacherUser.id, lessonInstanceId: { in: ids }, taskType: "lesson_writing", status: "published" },
-      select: { taskId: true, studentId: true, lessonInstanceId: true, final: true },
+      select: { taskId: true, studentId: true, lessonInstanceId: true, createdAt: true, final: true },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     }),
   ], { isolationLevel: "RepeatableRead" });
@@ -256,6 +256,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       homeworkReviewStatuses[member.studentId][task.id] = "DRAFT";
   }
   const visibleIds = new Set(visibleById.keys());
+  // Hints only. The writing endpoint verifies the current answer, generation and text.
+  const writingHints: Record<string, number> = {};
+  for (const p of publications) {
+    if (!p.taskId || !visibleIds.has(p.taskId) || !p.lessonInstanceId ||
+        !p.studentId || snapshotByLesson.get(p.lessonInstanceId)?.studentId !== p.studentId) continue;
+    writingHints[JSON.stringify([p.studentId, p.taskId])] ??= p.createdAt.getTime();
+  }
   const savedHomeworkAnswers = new Map((role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId) : [])
     .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map((answer) => [answer.taskId, answer]));
   const priorityEditing = role==="teacher" && !preview && priorityEnabled();
@@ -415,7 +422,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
           && (generation === undefined || typeof generation === "string" && /^\d{1,9}$/.test(generation))
           ? { taskId: compare, generation: generation === undefined ? undefined : Number(generation) } : undefined,
         initialHomeworkErrors: err === "1",
-        board, imageAnnotations, homeworkLessonId: lesson.id, writingCards, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        board, imageAnnotations, homeworkLessonId: lesson.id, writingCards, writingHints, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
         homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
         homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,

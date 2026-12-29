@@ -79,7 +79,7 @@ console.log("Material revision: visible content/order/rubric, assignment scope, 
 import { learnerRoomEvent, expiredRoomCommand } from "../src/lib/class/room-recovery";
 import { navigationTime } from "../src/lib/class/navigation";
 
-for (const event of ["snote", "note", "word", "answer", "review", "retry", "notepoint"]) {
+for (const event of ["writingPublished", "snote", "note", "word", "answer", "review", "retry", "notepoint"]) {
   assert.equal(learnerRoomEvent(event, { sid: "a" }, "a"), true);
   assert.equal(learnerRoomEvent(event, { sid: "b" }, "a"), false);
   assert.equal(learnerRoomEvent(event, {}, "a"), false);
