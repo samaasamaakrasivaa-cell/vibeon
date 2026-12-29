@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "704879acb1ae0162faee2e2da4c84d06c85273a7",
     "branch": "codex/ai/w37",
-    "head_sha": "53a452a39abe0bb5597fb7f506e78c5009215af9",
-    "next": "Recheck full span, occurrence and masking fixes independently. Both flags OFF. No release.",
+    "head_sha": "810eeec3d8c0d10fddcd8e5d267491ed4b2a65cc",
+    "next": "Technical recheck of W37 and separate linked-source PR #696 (98f25543). No release. Both flags OFF.",
     "pr": 695,
     "stage": "review",
-    "test_run": 52499431042
+    "test_run": 52502255617
   },
   "release": null,
   "source": "direct",
