@@ -5,13 +5,13 @@
   "key": "DIRECT-EGE-W37",
   "owner": "ai-quality-10",
   "progress": {
-    "base_sha": "704879acb1ae0162faee2e2da4c84d06c85273a7",
+    "base_sha": "c1b2d0a00cd06a09350ebd982cfb3e9d4379b64b",
     "branch": "codex/ai/w37",
-    "head_sha": "a59d73e9f71af3cce473efbcb0231fa120dcb6df",
-    "next": "Independent review W37 targeted updates, standalone W38/S4 PR #696 at 683e0ca8. Both flags OFF. No release.",
+    "head_sha": "ca4cc8eefc43a206762091a026cd17999a34f113",
+    "next": "Technical recheck W37 on main after #696. W37 OFF, no release. #696 code merged, awaiting CD, flag requires separate server coordination.",
     "pr": 695,
     "stage": "review",
-    "test_run": 52506023672
+    "test_run": 52506599353
   },
   "release": null,
   "source": "direct",
