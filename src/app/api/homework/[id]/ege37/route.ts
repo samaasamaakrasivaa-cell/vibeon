@@ -149,7 +149,7 @@ export async function POST(req: Request, { params }: Context) {
   }
   const publish = action === "publish";
   const draft = { language, prompt, facts: prompt ? facts : undefined };
-  let score;
+  let score: ReturnType<typeof assess37> | undefined;
   try {
     if (prompt && action !== "manual") score = assess37(language, facts);
   } catch {
