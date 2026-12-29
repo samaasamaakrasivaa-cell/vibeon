@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 52469421339
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 52469421339,
+      "sha": "4b79d96c733534b8e316f8618cdb982741fa1027"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 52471557638,
+      "sha": "704879acb1ae0162faee2e2da4c84d06c85273a7"
+    },
+    "owner_note": "Для владельца: Домашние задания — ответы и статус проверки видны в исходной секции урока. Новая выдача остаётся самостоятельной, черновики исправлений видит только учитель.",
+    "review": {
+      "comment": 8177914229,
+      "result": "success",
+      "sha": "4b79d96c733534b8e316f8618cdb982741fa1027"
+    },
+    "site_sha": "704879acb1ae0162faee2e2da4c84d06c85273a7"
+  },
   "source": "direct",
   "version": 1
 }
