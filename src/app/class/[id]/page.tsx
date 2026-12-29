@@ -97,7 +97,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     db.answer.findMany({ where: { lessonInstanceId: { in: ids } } }),
     db.aiReview.findMany({
       where: { teacherId: teacherUser.id, lessonInstanceId: { in: ids }, taskType: "lesson_writing", status: "published" },
-      select: { taskId: true, studentId: true, lessonInstanceId: true, final: true },
+      select: { taskId: true, studentId: true, lessonInstanceId: true, createdAt: true, final: true },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     }),
   ], { isolationLevel: "RepeatableRead" });
@@ -256,6 +256,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       homeworkReviewStatuses[member.studentId][task.id] = "DRAFT";
   }
   const visibleIds = new Set(visibleById.keys());
+  // Hints only. The writing endpoint verifies the current answer, generation and text.
+  const writingHints: Record<string, number> = {};
+  for (const p of publications) {
+    if (!p.taskId || !visibleIds.has(p.taskId) || !p.lessonInstanceId ||
+        !p.studentId || snapshotByLesson.get(p.lessonInstanceId)?.studentId !== p.studentId) continue;
+    writingHints[JSON.stringify([p.studentId, p.taskId])] ??= p.createdAt.getTime();
+  }
   const savedHomeworkAnswers = new Map((role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId) : [])
     .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map((answer) => [answer.taskId, answer]));
   const priorityEditing = role==="teacher" && !preview && priorityEnabled();
@@ -284,8 +291,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       bookmarks: (work.bookmarks ?? []).filter((id) => visible.has(id)),
       history: Object.fromEntries(Object.entries(work.history ?? {}).filter(([id]) => visible.has(id)).map(([id, entries]) =>
         [id, entries.map(({ at, answer, exercise, publication, speaking4 }) => ({
-          at, payload: answer.payload as Record<string, unknown>, publication, speaking4, attempts: exercise?.attempts,
-          comment: exercise?.comment ?? (answer.teacherReview as { comment?: string } | null)?.comment,
+          at, publication,
+          payload: role === "teacher" ? answer.payload as Record<string, unknown> : publicLearnerAnswer(answer.payload as Record<string, unknown>), speaking4, attempts: exercise?.attempts,
+          comment: exercise?.comment ?? (role === "teacher" || answer.shownToStudent ? (answer.teacherReview as { comment?: string } | null)?.comment : undefined),
         }))])),
       acceptedRows: Object.fromEntries(Object.entries(work.acceptedRows ?? {}).filter(([id]) => visible.has(id))),
       approved: Object.entries(work.exercises).flatMap(([id, exercise]) => visible.has(id) && exercise.state === "accepted" ? [id] : []),
@@ -354,11 +362,15 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   }));
   const answersRows = allRows.filter((a) => a.studentId === lesson.studentId && (role === "teacher" || visibleIds.has(a.taskId)));
   const words = allWords.filter((w) => w.studentId === lesson.studentId);
-  const answers: Answers = Object.fromEntries(answersRows.filter((a) => Object.keys((a.payload as object) ?? {}).length).map((a) => [a.taskId, a.payload as Record<string, unknown>]));
+  const answers: Answers = Object.fromEntries(answersRows.flatMap((a) => {
+    const raw = (a.payload ?? {}) as Record<string, unknown>;
+    const payload = role === "teacher" ? raw : publicLearnerAnswer(raw);
+    return Object.keys(payload).length ? [[a.taskId, payload] as const] : [];
+  }));
   const statuses = Object.fromEntries(answersRows.map((a) => [a.taskId, a.status]));
   // активное время ученика над заданиями: на уроке / вне урока (домашка) — учителю
   const times = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.lessonMs || a.hwMs).map((a) => [a.taskId, [a.lessonMs, a.hwMs]])) as Record<string, [number, number]> : {};
-  const reviews = Object.fromEntries(answersRows.filter((a) => a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review]));
+  const reviews = Object.fromEntries(answersRows.filter((a) => (role === "teacher" || a.shownToStudent) && a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review]));
   // черновики проверки ИИ видит только учитель
   const aiDrafts = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {};
   const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items.map((item, index) => ({ ...item, taskId: x.id, index })) : []; });
@@ -415,7 +427,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
           && (generation === undefined || typeof generation === "string" && /^\d{1,9}$/.test(generation))
           ? { taskId: compare, generation: generation === undefined ? undefined : Number(generation) } : undefined,
         initialHomeworkErrors: err === "1",
-        board, imageAnnotations, homeworkLessonId: lesson.id, writingCards, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        board, imageAnnotations, homeworkLessonId: lesson.id, writingCards, writingHints, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
         homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
         homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,

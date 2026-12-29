@@ -1056,7 +1056,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         }
       }
       const review = { ok: !!body.ok, comment: str(body.comment, 3000) || null, at: new Date().toISOString(), ...(ai ? { ai } : {}), ...(ai2 ? { ai2: { ...ai2, source: ai2src } } : {}), ...(speechSource ? { speechSource } : {}) };
-      await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 } });
+      await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: true }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: true } });
       if (!review.ok && (candidate?.status !== "REVIEWED" || (candidate.teacherReview as { ok?: boolean } | null)?.ok !== false)) {
         const assignment = await client.homework.findUnique({ where: { lessonInstanceId: tg.id } });
         if (assignment && isAssignedHomeworkTask(task, classroomHomework(assignment, current.live, current.templateId))) {

@@ -122,6 +122,7 @@ type Msg = PersonalMessage;
 export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
 export type ClassData = {
+  writingHints?: Record<string, number>;
   translateV2?: boolean;
   practiceEnabled?:boolean; meeting?:SessionMeeting;
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
@@ -274,6 +275,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const homeworkMember = d.group?.members.find((member) => member.sid === historyLearner)
     ?? d.group?.members.find((member) => member.sid === initialHomeworkSid);
   const homeworkSid = homeworkMember?.sid ?? initialHomeworkSid;
+  const previewMember = d.group?.members.find(member => member.sid === (tab === "homework" ? homeworkSid : viewSid)) ?? d.group?.members[0];
   const homeworkLessonId = homeworkMember?.instanceId ?? d.homeworkLessonId ?? d.id;
   const generationFor = useCallback((taskId: string, sid: string) => {
     const id = d.group?.members.find((member) => member.sid === sid)?.instanceId ?? d.homeworkLessonId ?? d.id;
@@ -290,6 +292,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   [openedSid, d.homework, d.groupReviewAssignments]);
   const viewRef = useRef(viewSid); viewRef.current = tab === "homework" && gTeacher ? homeworkSid : viewSid;
   const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
+  const [writingSignals, setWritingSignals] = useState<Record<string, number>>({});
   const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
   const answersRef = useRef(ansBy);
   answersRef.current = ansBy;
@@ -836,6 +839,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
     // чей ответ: sid; ученик группы получает только свои
     const sid = (x.sid as string | undefined) ?? own;
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
+    if (ev === "writingPublished") {
+      if (!mineOnly && typeof x.taskId === "string") {
+        const key = JSON.stringify([sid, x.taskId]);
+        setWritingSignals(prev => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+      }
+      return;
+    }
     if (ev === "answer") {
       const taskId = x.taskId as string, key = x.key as string;
       if ((x.by !== d.me.id || x.persisted === true || (d.preview && typeof x.writingChangedAt === "number")) && !mineOnly) {
@@ -1985,10 +1995,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
   };
 
   // задание сделано — мягкий зелёный фон: видно, с чем уже поработали. В группе — когда сделали все ученики
-  const doneBy = (task: CTask, a: Record<string, unknown> | undefined) => { const st = progressOf(task, a); return !!st && st.length > 0 && summary(st).done; };
+  const doneBy = (task: CTask, sid: string) => {
+    const a = ansBy[sid]?.[task.id];
+    const assignment = reviewAssignmentFor(sid);
+    // The same checked assignment may contain skipped rows. Its completion
+    // must agree with Homework, without marking the skipped answers correct.
+    if (((assignment && isAssignedHomeworkTask(task, assignment)) || checkedHomework(task, a)) && TYPES[task.type].checkable && canRecoverLessonAnswer(task, true))
+      return revBy[sid]?.[task.id]?.ok !== false && homeworkTaskDone(task, a) === true;
+    const st = progressOf(task, a);
+    return !!st && st.length > 0 && summary(st).done;
+  };
   const isDone = (task: CTask) => gTeacher
-    ? d.group!.members.length > 0 && d.group!.members.every((m) => doneBy(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined))
-    : doneBy(task, answers[task.id] as Record<string, unknown> | undefined);
+    ? d.group!.members.length > 0 && d.group!.members.every(m => doneBy(task, m.sid))
+    : doneBy(task, viewSid);
   const timesOf = (task: CTask) => (gTeacher ? d.byStudent?.[sidFor(task) ?? ""]?.times : d.times)?.[task.id];
   const hwTime = hwTasks.reduce((a, x) => a + (timesOf(x)?.[1] ?? 0), 0);
   // Время рядом с заданием домашки (учителю): сколько внимания ученик уделил заданию вне урока.
@@ -2173,7 +2192,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!(speechAnswer?.recording || speechAnswer?.source))
           : canReviewHomeworkTask(task.type, task.options);
         const writing = inHw && !d.preview && writtenExercise(task) && writingPrompts(task).length > 0;
-        const annotateDraft = writing && !task.archivedMaterial && assignedHwIds.has(task.id) &&
+        const annotationKey = JSON.stringify([sid, task.id]);
+        const annotateDraft = (writing || (inHw && d.preview)) && !task.archivedMaterial && assignedHwIds.has(task.id) &&
           !returnedHomework.has(task.id) && !confirmedWriting(task.id) && draftWriting(task, answer);
         const managedWriting = !teacher && !d.preview && writtenExercise(task) && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
@@ -2392,9 +2412,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
-          {!d.preview && sid && sid !== "_" && (!gTeacher || m) && !task.options.teacherOnly &&
+          {sid && sid !== "_" && (!gTeacher || m) && !task.options.teacherOnly &&
             (inHw ? annotateDraft : task.section === "lesson" && !hidden.has(task.id) && lessonWriting(task)) &&
             <LessonWriting key={sid} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
+              publication={d.writingHints?.[annotationKey]} signal={writingSignals[annotationKey]} preview={d.preview}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
           {annotateDraft && teacher && criteriaWriting(task) && writingComplete(writingValues(task, answer)) &&
             <Link className="small mt-2 inline-block" prefetch={false}
@@ -2475,9 +2496,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
         {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
         {teacher && studentView && (
           <div className="cls-preview" role="dialog" aria-label={t("cls.asStudent")}>
-            <div className="cls-preview-top"><b>{t("cls.asStudent")}</b><span className="small muted grow">{t("cls.asStudentOf", { name: (d.group ? d.group.members.find((m) => m.sid === viewSid)?.name ?? d.group.members[0]?.name : d.student?.name) ?? "" })}</span>
+            <div className="cls-preview-top"><b>{t("cls.asStudent")}</b><span className="small muted grow">{t("cls.asStudentOf", { name: (d.group ? previewMember?.name : d.student?.name) ?? "" })}</span>
               <button type="button" className="btn secondary sm" onClick={() => setStudentView(false)}><Icon name="close" size="sm" />{t("common.close")}</button></div>
-            <iframe title={t("cls.asStudent")} src={`/class/${d.group ? d.group.members.find((m) => m.sid === viewSid)?.instanceId ?? d.group.members[0]?.instanceId : d.id}?preview=student`} />
+            <iframe title={t("cls.asStudent")} src={`/class/${d.group ? previewMember?.instanceId : d.id}?preview=student&tab=${tab}`} />
           </div>
         )}
         <div ref={headerRef} className={styles.header}>

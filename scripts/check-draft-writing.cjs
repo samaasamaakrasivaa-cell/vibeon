@@ -34,17 +34,40 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal(await t.getByText(/ещё не заполнено/).count(), 0);
   assert.equal(await button(s, ai).count(), 0);
   assert(await s.locator("[data-hw-submit]").isDisabled());
+  // Keep the real mock AI request and version, then add one proposal to reject.
+  await teacher.route("**/writing", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.suggestions[0].push({ kind: "grammar", start: 8, end: 11, replacement: "dog", ai: true });
+    await route.fulfill({ response, json });
+  }, { times: 1 });
+
   await button(t, ai).click();
+  await button(t, "Отклонить").last().click();
   await button(t, "Принять").click();
   await button(t, "Отправить ученику").click();
   await t.getByText("Пометки отправлены ученику.").waitFor();
-  await student.reload();
-  await connected(student);
-  await button(s, "Пометки учителя").click();
+  const publishedMark = parent => parent.locator('section[aria-label="Опубликованные пометки"] .pl-error-mark');
+  await Promise.all([publishedMark(t).waitFor(), publishedMark(s).waitFor()]);
+  assert.equal(await publishedMark(s).count(), 1);
+  await button(teacher, "Вид ученика").click();
+  const frame = teacher.frameLocator(".cls-preview iframe");
+  const preview = frame.locator("#task-" + base.taskId);
+  await publishedMark(preview).waitFor({ timeout: 12000 });
+  assert.equal(await button(preview, ai).count(), 0);
+  assert.equal(await button(preview, "Отправить ученику").count(), 0);
+  await Promise.all([teacher.reload(), student.reload()]);
+  await Promise.all([connected(teacher), connected(student)]);
+  await Promise.all([publishedMark(t).waitFor(), publishedMark(s).waitFor()]);
+  await button(t, "Проверить вручную").click();
+  await button(t, "Отправить ученику").click();
+  await t.getByText("Пометки отправлены ученику.").waitFor();
+  await publishedMark(t).waitFor();
   await s.locator(".pl-error-mark").first().click();
   await s.getByText("I have", { exact: true }).first().waitFor();
   const published = await post(student, { type: "read" }).then(r => r.json());
   assert.equal(published.fields[0].spans[0].replacement, "I have");
+  assert.equal(published.fields[0].spans.length, 1);
   assert.equal((await post(student, { type: "publish", ...published })).status(), 403);
   assert.equal((await post(teacher, { type: "read", homework: false })).status(), 404);
   const other = await db.student.create({ data: { teacherId, name: "Other", billRule: "manual", price: 0, status: "ACTIVE" } });
