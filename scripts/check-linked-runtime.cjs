@@ -51,8 +51,15 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   await student.goto("/class/" + lessonId + "?tab=homework");
   const marker = await student.evaluate(() => window.runtimeTest = Math.random());
   await noPartial();
+  const originalTeacher = teacher;
+  const teacherMarker = await originalTeacher.evaluate(() => window.runtimeTest = Math.random());
+  const freshPage = async () => {
+    teacher = await originalTeacher.context().newPage();
+    await teacher.setViewportSize({width:1360,height:850});
+  };
   const first = version();
-  await db.aiCache.createMany({data:[{key,value:{enabled:true,version:first}}],skipDuplicates:true});
+  assert.equal((await db.aiCache.createMany({data:[{key,value:{enabled:true,version:first}}],skipDuplicates:true})).count,1);
+  await freshPage();
   await open();
   await teacher.getByRole("link", { name: "Открыть проверку по критериям" }).click({ timeout: 15000 });
   const click = (name) => teacher.getByRole("button", { name, exact: true }).last().click({ timeout: 12000 });
@@ -85,7 +92,11 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
     where:{key,value:{equals:{version:first,enabled:true}}}, data:{value:{enabled:false,version:version()}}
   });
   assert.equal(updated.count,1);
+  await teacher.close();
+  await freshPage();
   await noPartial();
+  await teacher.close();
+  assert.equal(await originalTeacher.evaluate(() => window.runtimeTest),teacherMarker);
   assert.equal(await student.evaluate(() => window.runtimeTest),marker);
   const latest = await db.answer.findUniqueOrThrow({ where: { id: answer.id } });
   assert.equal(latest.status, "DRAFT");
