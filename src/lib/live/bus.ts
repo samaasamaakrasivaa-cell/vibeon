@@ -65,6 +65,13 @@ export function confirmed(channel: string, now = Date.now()) {
   return online(channel).filter(user => [...bus.presence.get(channel)!.get(user)!]
     .some(trace => (leases.get(trace) ?? 0) > now));
 }
+export function activeElsewhere(host: string, user: string) {
+  for (const [channel, members] of bus.presence) {
+    if (channel === "class:" + host || !channel.startsWith("class:")) continue;
+    for (const trace of members.get(user) ?? []) if ((leases.get(trace) ?? 0) > Date.now()) return true;
+  }
+  return false;
+}
 export function confirmStream(channel: string, user: string, trace: string | null) {
   if (!trace || !bus.presence.get(channel)?.get(user)?.has(trace)) return false;
   const fresh = !confirmed(channel).includes(user);

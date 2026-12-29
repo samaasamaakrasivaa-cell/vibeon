@@ -47,8 +47,6 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
         if (stop || es !== stream) return;
         lastTraffic = Date.now();
         if (failures) console.info("[class] reopened");
-        failures = 0;
-
       };
       stream.onerror = () => {
         if (stop || es !== stream) return;
@@ -59,13 +57,14 @@ export function useLive(lessonId: string, report: Report, onEvent: Handler, onCo
       stream.addEventListener("room", (event) => {
         if (stop || es !== stream) return;
         const data = JSON.parse(event.data);
+        failures = 0;
         report.bind(data.trace);
         report.mark(opened ? "reopen" : "open", Date.now() - presence);
         opened = true;
         channel = data.channel;
+        serverClock.current = data.now - Date.now();
         setConnected(true);
         connectedHandler.current?.();
-        serverClock.current = data.now - Date.now();
       });
       for (const ev of EVENTS) stream.addEventListener(ev, (e) => {
         if (stop || es !== stream) return;

@@ -2473,11 +2473,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
     </>
   );
 
-  const landing = useRef({lesson:d.id,at:navigationTime(d.live)});
+  const landing = useMemo(()=>({at:navigationTime(d.live)}),[lessonStamp,pinnedAt]);
   const applyInvitation = (i:Invitation) => {
     if (i.templateId!==d.templateId || i.pinnedAt!==pinnedAt || i.at < lastStudentNavigation.current.at) return;
-    if (i.at===lastStudentNavigation.current.at && landing.current.lesson===d.id && landing.current.at===i.at) {
-      landing.current.at=0;
+    // A fresh page considers its initial snapshot consumed. Only the
+    // student's verified pending invitation may open this exact pointer.
+    if (i.at===lastStudentNavigation.current.at && landing.at===i.at) {
+      landing.at=0;
       lastStudentNavigation.current.at=i.at-1;
     }
     showStudentNavigation(i.taskId && (i.tab==="lesson" || i.tab==="homework")
@@ -2615,8 +2617,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
                         : onPlatform ? t("cls.platformOnline") : teacher ? t("cls.platformOffline") : t("cls.isOffline");
                       const label = `${person.name}${self ? ` (${t("cls.you")})` : ""} — ${status}`;
                       return (
-                        <span key={person.id} className={`cls-person ${inClass ? "on" : onPlatform ? "platform" : ""}`} title={label} role="img" aria-label={label}>
+                        <span key={person.id} className={`cls-person ${inClass ? "on" : onPlatform ? "platform" : ""}`} data-platform={onPlatform || undefined} data-in-class={inClass} title={label} role="img" aria-label={label}>
                           {person.name.slice(0, 1).toUpperCase()}
+                          {onPlatform && <span className={styles.platformDot} title={t("cls.platformOnline")} aria-hidden="true"/>}
                         </span>
                       );
                     })}
@@ -4099,12 +4102,12 @@ function StudentChips({ task, members, ansBy, sel, online, onPick }: { task: CTa
 
 
 function DeliveryStatus({receipt:r,en}:{receipt:Receipt;en:boolean}) {
-  const [hidden,setHidden]=useState(0);
+  const [hidden,setHidden]=useState<Receipt>();
   useEffect(()=>{
-    const timer=setTimeout(()=>setHidden(r.at), r.applied===r.total?3000:10000);
+    const timer=setTimeout(()=>setHidden(r), r.applied===r.total?3000:10000);
     return ()=>clearTimeout(timer);
   },[r]);
-  if (hidden===r.at) return null;
+  if (hidden===r) return null;
   return <div role="status" className={styles.delivery}>
     {en?"Received":"Получено"} {r.delivered}/{r.total} · {en?"Opened":"Открыто"} {r.applied}/{r.total}
     {r.waiting>0 && (en?" · Waiting for confirmation":" · Ждём подтверждения")}
