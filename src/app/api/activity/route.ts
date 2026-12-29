@@ -1,3 +1,4 @@
+import { invitationId } from "@/lib/live/delivery";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest) {
       where: { id: user.id, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: new Date(now.getTime() - 10_000) } }] },
       data: { lastSeenAt: now },
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, invite: invitationId(user.id) });
   }
   const day = isoDay(now, user.timezone);
   const row = await db.activityDay.findUnique({ where: { userId_day: { userId: user.id, day } } });

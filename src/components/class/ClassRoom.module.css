@@ -1331,3 +1331,27 @@
   .openCourse::before {margin-inline:3px}
   .tools .previewTool {font-size:11px;padding:0 3px}
 }
+
+.invite, .delivery {
+  position: fixed;
+  z-index: 85;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 4px 20px #0002;
+  font-size: 13px;
+}
+.delivery { pointer-events: none; }
+.presence :global(.cls-person.platform)::after { background: var(--accent); box-shadow: none; }

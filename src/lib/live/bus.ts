@@ -32,6 +32,7 @@ export function leave(channel: string, userId: string, conn: string) {
   const m = bus.presence.get(channel);
   const set = m?.get(userId);
   if (!m || !set) return;
+  leases.delete(conn);
   set.delete(conn);
   if (!set.size) m.delete(userId);
   if (!m.size) bus.presence.delete(channel);
@@ -54,4 +55,20 @@ export function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 // A surviving stream on a draining process can still emit presence.
 export function roomChannel(host: string) {
   return createHash("sha256").update(bus.epoch + ":" + host).digest("hex");
+}
+
+// Foreground verification is independent of the open socket. A hidden tab
+// stops its normal template requests. Disconnected traces cannot be renewed.
+const globals = globalThis as typeof globalThis & { __classLeases?: Map<string, number> };
+const leases = globals.__classLeases ??= new Map<string, number>();
+export function confirmed(channel: string, now = Date.now()) {
+  return online(channel).filter(user => [...bus.presence.get(channel)!.get(user)!]
+    .some(trace => (leases.get(trace) ?? 0) > now));
+}
+export function confirmStream(channel: string, user: string, trace: string | null) {
+  if (!trace || !bus.presence.get(channel)?.get(user)?.has(trace)) return false;
+  const fresh = !confirmed(channel).includes(user);
+  leases.set(trace, Date.now() + 14_000);
+  if (fresh) publish(channel, "presence", {online: confirmed(channel)});
+  return true;
 }

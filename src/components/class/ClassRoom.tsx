@@ -1,4 +1,6 @@
 "use client";
+import { ClassInvite, hint } from "./ClassInvite";
+import type { Invitation, Receipt } from "@/lib/class/delivery";
 import { useCardRemoval } from "../builder/useCardRemoval";
 import { materialWriting } from "@/lib/tasks/image-answer";
 import { builderRevision } from "@/lib/tasks/builder-revision";
@@ -508,6 +510,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
       return card?.publication || card?.speaking4 || card?.speaking4Slots;
     })) refreshHomework();
   }, [d.group, d.homeworkLessonId, d.id, d.tasks, d.writingCards, gTeacher, refreshHomework]);
+  const [delivery,setDelivery] = useState<Receipt>();
+  const recordDelivery = useCallback((r?:Receipt) => {
+    if (!r) return;
+    setDelivery(old=>old && (old.at>r.at || (old.at===r.at &&
+      (old.applied>r.applied || old.delivered>r.delivered || old.applied===r.applied && old.waiting>=r.waiting && old.delivered===r.delivered)))?old:r);
+  },[]);
   const [classPresence, setClassPresence] = useState<{ lesson: string; viewers: string[] }>();
   const online = classPresence?.lesson === d.id ? classPresence.viewers : [];
   const [classPositions, setClassPositions] = useState<Record<string, ClassLocation & { lesson: string; templateId: string | null }>>({});
@@ -615,6 +623,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [showKeys, setShowKeys] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("vibeon.keys") === "0") setShowKeys(false); } catch { /* приватный режим */ } }, []);
   const room = useMemo(() => ({
+    status: (_presence:string[],_receipt?:Receipt,_invite?:string)=>{},
     report: roomReport(), revision: 0, tag: undefined as string | undefined,
     apply: (_now: number, _channel: string, _state?: RoomState) => {},
     invalidate() { this.revision++; this.tag = undefined; },
@@ -990,6 +999,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
         return { ...all, [sid]: updated };
       });
     }
+    else if (ev === "door" && !teacher && !d.preview) hint(x.id);
+    else if (ev === "delivery" && teacher) recordDelivery(x as Receipt);
     else if (ev === "presence") setClassPresence({ lesson: d.id, viewers: x.online as string[] });
     else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
     else if (ev === "imageAnnotationsChanged") router.refresh();
@@ -1063,6 +1074,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const shared = useSharedNotes(d, connected, saveSharedNote);
   useLayoutEffect(() => {
     receiveNote.current = shared.receive;
+    room.status = (presence,delivery,invite) => {
+      if (presence) setClassPresence({lesson:d.id,viewers:presence});
+      if (teacher) recordDelivery(delivery);
+      else if (!d.preview) hint(invite);
+    };
     room.apply = (now, channel, state) => {
       serverClock.current = now - Date.now();
       reconcile.current(channel);
@@ -1632,7 +1648,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
 
   const patchLive = (p: LiveState) => {
     setLive((l) => ({ ...l, ...p }));
-    send("live", { patch: p, ...(p.spotlight ? { templateId: d.templateId, pinnedAt } : {}) });
+    void send("live", { patch: p, ...(p.spotlight ? { templateId: d.templateId, pinnedAt } : {}) }).then(result=>{
+      if (p.spotlight) { setTransferError(!result.ok); recordDelivery(result.delivery); }
+    });
   };
   const toggleTranslation = async () => {
     setTranslationPending(true);
@@ -1692,7 +1710,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setTransferPending(true);
     setTransferError(false);
     const result = await rawSend("classNavigate", { location: { tab, rubricId: locationRubric }, templateId: d.templateId, pinnedAt });
-    setTransferError(!result.ok);
+    setTransferError(!result.ok); recordDelivery(result.delivery);
     setTransferPending(false);
   };
 
@@ -1835,6 +1853,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
       : d.student?.userId ? [{ id: d.student.userId, name: d.student.name }] : []),
   ];
   const viewers = people.slice(1);
+  useEffect(()=>{
+    setDelivery(undefined); setClassPresence(undefined); setPlatformOnline([]);
+  },[lessonStamp,pinnedAt]);
+  useEffect(()=>{
+    if (!connected) { setClassPresence(undefined); setPlatformOnline([]); }
+  },[connected]);
   const presentViewers = connected ? viewers.filter(({ id }) => online.includes(id)) : [];
   const viewerLocation = (id: string) => {
     const current = classPositions[id];
@@ -2449,10 +2473,33 @@ export function ClassRoom({ d }: { d: ClassData }) {
     </>
   );
 
+  const landing = useRef({lesson:d.id,at:navigationTime(d.live)});
+  const applyInvitation = (i:Invitation) => {
+    if (i.templateId!==d.templateId || i.pinnedAt!==pinnedAt || i.at < lastStudentNavigation.current.at) return;
+    if (i.at===lastStudentNavigation.current.at && landing.current.lesson===d.id && landing.current.at===i.at) {
+      landing.current.at=0;
+      lastStudentNavigation.current.at=i.at-1;
+    }
+    showStudentNavigation(i.taskId && (i.tab==="lesson" || i.tab==="homework")
+      ? {spotlight:{...i,taskId:i.taskId,tab:i.tab},hidden:live.hidden}
+      : {classNavigation:i},hw);
+  };
+  const targetVisible = (i:Invitation) => {
+    if (!connected || i.at!==lastStudentNavigation.current.at || i.templateId!==d.templateId || i.pinnedAt!==pinnedAt ||
+        i.tab!==tab || (tab==="lesson" && i.rubricId!==locationRubric)) return false;
+    if (!i.taskId) return true;
+    const rect = document.getElementById("task-"+i.taskId)?.getBoundingClientRect();
+    return !!rect && rect.height>0 && rect.bottom>0 && rect.top<window.innerHeight;
+  };
   return (
     <AnswerProvider answers={answers} onSet={setAnswer} role={d.role} recordingLessonId={d.role === "student" && !d.preview ? d.id : undefined}>
      <MarkCtx.Provider value={marks}>
       <HomeworkRewardProvider enabled={!teacher && tab === "homework"}>
+      {!teacher && !d.preview && <ClassInvite key={lessonStamp} en={en} lesson={d.id} safeExit={practiceExit}
+        blocked={!!panel || !!dlg || !!recordingHere || conflict || !!discussionEditor || !!comparison ||
+          !["","saved"].includes(shared.state(own))}
+        apply={applyInvitation} visible={targetVisible}/>}
+      {teacher && delivery && <DeliveryStatus receipt={delivery} en={en}/>}
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         {!d.preview && tab === "homework" && comparison?.lesson === homeworkLessonId && assignedHwIds.has(comparison.taskId) &&
           <HomeworkComparison lessonId={comparison.lesson} taskId={comparison.taskId} generation={comparison.generation ?? generationFor(comparison.taskId, homeworkSid)} en={en}
@@ -2564,11 +2611,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
                       const self = person.id === d.me.id;
                       const inClass = connected && online.includes(person.id);
                       const onPlatform = connected && platformOnline.includes(person.id);
-                      const status = self || inClass ? t("cls.isOnline") : !connected && !d.preview ? t("cls.offline")
+                      const status = inClass ? t("cls.isOnline") : !connected && !d.preview ? t("cls.offline")
                         : onPlatform ? t("cls.platformOnline") : teacher ? t("cls.platformOffline") : t("cls.isOffline");
                       const label = `${person.name}${self ? ` (${t("cls.you")})` : ""} — ${status}`;
                       return (
-                        <span key={person.id} className={`cls-person ${self || inClass || onPlatform ? "on" : ""}`} title={label} role="img" aria-label={label}>
+                        <span key={person.id} className={`cls-person ${inClass ? "on" : onPlatform ? "platform" : ""}`} title={label} role="img" aria-label={label}>
                           {person.name.slice(0, 1).toUpperCase()}
                         </span>
                       );
@@ -2689,7 +2736,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   const status = !connected ? t("cls.offline") : inClass ? t("cls.isOnline") : onPlatform ? t("cls.platformOnline") : t("cls.platformOffline");
                   return (
                     <button key={m.sid} type="button" aria-pressed={viewSid === m.sid} onClick={() => setViewSid(m.sid)} title={status} aria-label={`${m.name} — ${status}`}>
-                      {m.name}{(inClass || onPlatform) && <span className={styles.inlineFlame} aria-hidden="true"><Icon name="flame" size="sm" /></span>}
+                      {m.name}{!inClass && onPlatform && <span aria-hidden="true" style={{color:"var(--accent)"}}> ●</span>}{inClass && <span className={styles.inlineFlame} aria-hidden="true"><Icon name="flame" size="sm" /></span>}
                     </button>
                   );
                 })}
@@ -2830,7 +2877,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <Board pages={board} setPages={setBoard} page={page} setPage={setPage} role={d.role} me={d.me.id} locked={!!live.lockBoard} follow={!!live.follow}
                 send={(type, data) => send(type, data)} onLive={(p) => patchLive(p as LiveState)} />
             )}
-            {teacher && presentViewers.length > 0 && (tab !== "lesson" || templateId) && (
+            {teacher && viewers.length > 0 && (presentViewers.length > 0 || d.status==="PLANNED") && (tab !== "lesson" || templateId) && (
               <div className={styles.transferBar}>
                 {transferError && <p className="small text-bad m-0" role="alert">{t("cls.transferFailed")}</p>}
                 <button type="button" className={`btn sm ${viewersHere ? "secondary" : "primary"}`}
@@ -4050,3 +4097,16 @@ function StudentChips({ task, members, ansBy, sel, online, onPick }: { task: CTa
   );
 }
 
+
+function DeliveryStatus({receipt:r,en}:{receipt:Receipt;en:boolean}) {
+  const [hidden,setHidden]=useState(0);
+  useEffect(()=>{
+    const timer=setTimeout(()=>setHidden(r.at), r.applied===r.total?3000:10000);
+    return ()=>clearTimeout(timer);
+  },[r]);
+  if (hidden===r.at) return null;
+  return <div role="status" className={styles.delivery}>
+    {en?"Received":"Получено"} {r.delivered}/{r.total} · {en?"Opened":"Открыто"} {r.applied}/{r.total}
+    {r.waiting>0 && (en?" · Waiting for confirmation":" · Ждём подтверждения")}
+  </div>;
+}
