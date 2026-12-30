@@ -1,4 +1,6 @@
 "use client";
+import { VideoRoom } from "./VideoRoom";
+import { videoSlot } from "@/lib/class/video";
 import { ClassInvite, hint } from "./ClassInvite";
 import type { Invitation, Receipt } from "@/lib/class/delivery";
 import { useCardRemoval } from "../builder/useCardRemoval";
@@ -845,7 +847,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setRevBy(all => ({ ...all, [sid]: Object.fromEntries(Object.entries(all[sid] ?? {}).filter(([id]) => id !== taskId)) }));
     setResetTick(current => ({ ...current, [taskId]: (current[taskId] ?? 0) + 1 }));
   }, [teacher, own, lessonStamp, refreshWriting]);
+  const [videoSignal, setVideoSignal] = useState("");
   const onEvent = useCallback((ev: string, x: Record<string, unknown>) => {
+    if ((ev === "videoChanged" || ev === "presence") && typeof x.videoVersion === "string") setVideoSignal(x.videoVersion);
+    if (ev === "videoChanged") return;
     // чей ответ: sid; ученик группы получает только свои
     const sid = (x.sid as string | undefined) ?? own;
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
@@ -1037,6 +1042,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const reconnectCheck = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => reconnectCheck.current?.abort(), [lessonStamp]);
   const { connected, send: liveSend, reconcile, serverClock } = useLive(d.id, room.report, onEvent, () => {
+    setVideoSignal("connect:"+Date.now());
     void recoverTeacherAnswers(true);
     checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
@@ -2221,6 +2227,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const annotateDraft = (writing || (inHw && d.preview)) && !task.archivedMaterial && assignedHwIds.has(task.id) &&
           !returnedHomework.has(task.id) && !confirmedWriting(task.id) && draftWriting(task, answer);
         const managedWriting = !teacher && !d.preview && writtenExercise(task) && d.managedWriting?.includes(task.id);
+        const slot = !inHw && task.type === "video" && d.templateId && !d.preview && !task.hidden && !task.options.teacherOnly && !hidden.has(task.id)
+          ? videoSlot(d.templateId, pinnedAt, task.id, task.options) : null;
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
         const publication = writingCard?.publication;
@@ -2297,6 +2305,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <DifficultyContext.Provider value={inHw || !teacher || d.preview ? null : difficulties.slot(task, sid)}>
+          <VideoRoom.Provider value={slot ? {id:d.id, taskId:task.id, slot, connected, signal:videoSignal, teacher} : null}>
           <TaskCard key={`${resetTick[task.id] ?? 0}:${builderRevision(task.options) ?? ""}`} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
             body={inHw && writing && !annotateDraft && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
               <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
@@ -2308,6 +2317,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               {(["essay", "record"].includes(task.type) || (task.type === "text" && task.options.markable) || (materialWriting(task) && task.type !== "mark")) && <DifficultySlot index={0} />}
               {lessonDetails}
             </>} footer={footer} />
+          </VideoRoom.Provider>
           </DifficultyContext.Provider>
           </WordSetContext.Provider>
           </LessonImageContext.Provider>
