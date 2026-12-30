@@ -1,5 +1,8 @@
 "use client";
-import { useRef, useState } from "react";
+import { youtubeClip } from "@/lib/class/video";
+import { VideoRoom } from "../class/VideoRoom";
+import { YouTubeClip } from "./YouTubeClip";
+import { useContext, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { fmtTime, videoEmbed } from "@/lib/tasks/parse";
@@ -8,6 +11,7 @@ import { Icon } from "../Icon";
 /** Один и тот же плеер в конструкторе, уроке и домашнем задании. */
 export function TaskVideo({ title, options }: { title: string; options: TaskOptions }) {
   const { t } = useT();
+  const room = useContext(VideoRoom);
   const video = useRef<HTMLVideoElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState(false);
@@ -18,6 +22,10 @@ export function TaskVideo({ title, options }: { title: string; options: TaskOpti
   const source = videoEmbed(src, { start, end });
   if (!source) return <div className="tk-empty"><Icon name="video" />{t("tk.noVideo")}</div>;
 
+  const clip = youtubeClip(options);
+  if (clip && (room || clip.start || clip.end)) {
+    return <YouTubeClip key={JSON.stringify([room?.id,room?.slot,clip,title])} clip={clip} title={title || t("bld.clip")}/>;
+  }
   const hasTime = !!(start || end);
   const automatic = source.timing === "clip" && !failed;
   const launch = () => {
