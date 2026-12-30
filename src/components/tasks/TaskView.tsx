@@ -1,5 +1,5 @@
 "use client";
-import { DifficultyContext, DifficultySlot, DifficultyPair } from "./DifficultySlot";
+import { DifficultyContext, DifficultySlot, DifficultyPair, useTestFeedback } from "./DifficultySlot";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
 import { PlanReviewCtx, PlanReview } from "./PlanReview";
@@ -20,8 +20,7 @@ import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThre
 import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../class/HomeworkReward";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
-import { testRoundToken } from "@/lib/tasks/test-result";
-import { useTaskAnswer, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
+import { useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
@@ -667,10 +666,7 @@ function Test({ task }: { task: TaskData }) {
   const ck = useChecker(o, task.id);
   const [ans, setAns] = useSlot<Record<number, number[]>>(task.id, "ans", {});
   const keyT = useKey();
-  const response = useTaskAnswer(task.id);
-  const pass = testRoundToken(response);
-  const notes = response?.gnotes as Record<string, string> | undefined;
-  const feedback = useContext(DifficultyContext);
+  const { pass, notes, feedback } = useTestFeedback(task.id);
   const locked = !ck.instant && ck.checked;
   const revealCorrect = locked && !o.noreveal;
   const questions = p.kind === "test" ? p.qs : [];
