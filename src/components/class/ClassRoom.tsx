@@ -52,7 +52,7 @@ import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
 import { PlanReviewCtx } from "../tasks/PlanReview";
-import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, WritingCorrections, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap, recoverLearnerAnswerMap, sameAnswerScope, publicLearnerAnswer, canRecoverLessonAnswer, type AnswerScope, type LearnerAnswerSnapshot } from "@/lib/class/lesson-answers";
 import { expiredRoomCommand } from "@/lib/class/room-recovery";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -77,6 +77,7 @@ import { roomReport } from "./roomReport";
 import { type RoomState, usePinnedLesson } from "./usePinnedLesson";
 import { draftWriting, lessonWriting } from "@/lib/class/lesson-writing";
 import { PublishedSlots } from "../tasks/store";
+import { closedKeys } from "@/lib/tasks/closed-result";
 import { typedGap } from "@/lib/tasks/gap-result";
 import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
@@ -321,7 +322,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     write: (keepalive: boolean) => Promise<unknown>;
   }>());
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">();
-  type LocalDraft = { taskId: string; key: string; value: unknown; storage: string; generation: number; rounds: number; taskRevision?: string; testRound?: string; gapValues?: AnswerWriteMeta["gapValues"]; gapField?: string; testAnswers?: AnswerWriteMeta["testAnswers"] };
+  type LocalDraft = { taskId: string; key: string; value: unknown; storage: string; generation: number; rounds: number; taskRevision?: string; testRound?: string; closedAnswers?: AnswerWriteMeta["closedAnswers"]; gapValues?: AnswerWriteMeta["gapValues"]; gapField?: string; testAnswers?: AnswerWriteMeta["testAnswers"] };
   const [recovery, setRecovery] = useState<LocalDraft[]>([]);
   const draftPrefix = `vo:assignment:${d.me.id}:${d.homeworkLessonId ?? d.id}:${own}:`;
   const answerScopeFor = (taskId: string, sid: string): AnswerScope | undefined => {
@@ -865,10 +866,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
         setAnsBy((all) => {
           const a = all[sid] ?? {}, previous = a[taskId] ?? {};
           if (typeof x.testRound === "string" && x.testRound !== testRoundToken(previous)) return all;
-          if (buttonTest(d.tasks.find(task => task.id === taskId))) {
-            if (key === "ans" && previous.checked === true) return all;
-          }
-          return { ...all, [sid]: { ...a, [taskId]: { ...previous, [key]: x.value, ...(x.gapResult as object), ...(key === "checked" && x.testAnswers !== undefined ? { ans: x.testAnswers } : {}), ...(x.hwDraft === true ? { hwDraft: true } : {}) } } };
+          const exercise = d.tasks.find(task => task.id === taskId);
+          if (previous.checked === true && ((buttonTest(exercise) && key === "ans") || closedKeys(exercise)?.includes(key))) return all;
+          return { ...all, [sid]: { ...a, [taskId]: { ...previous, [key]: x.value, ...(x.gapResult as object), ...(x.closedResult as object), ...(key === "checked" && x.testAnswers !== undefined ? { ans: x.testAnswers } : {}), ...(x.hwDraft === true ? { hwDraft: true } : {}) } } };
         });
       }
       if (!teacher && !mineOnly && x.by !== d.me.id && latestAnswerScope.current(taskId, own)?.assigned &&
@@ -1412,12 +1412,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // render input. Restore only the same lesson, assignment and attempt.
   const reconcileResult = useCallback((result: Awaited<ReturnType<typeof liveSend>>, sid: string, taskId: string,
     key: string, value: unknown, testRound: string | undefined, scope: AnswerScope | undefined) => {
-    if ((!result.recovery && !result.gapResult) || lessonStamp !== lessonStampRef.current ||
+    if ((!result.recovery && !result.gapResult && !result.closedResult) || lessonStamp !== lessonStampRef.current ||
         !sameAnswerScope(scope, latestAnswerScope.current(taskId, sid))) return;
     setAnsBy(all => {
       const previous = all[sid]?.[taskId];
       if (testRoundToken(previous) !== testRound) return all;
-      const recovered = result.recovery ?? { ...previous, ...result.gapResult,
+      const recovered = result.recovery ?? { ...previous, ...result.gapResult, ...result.closedResult,
         ...(key === "val" && previous?.val !== value ? { val: previous?.val } : {}) };
       return { ...all, [sid]: { ...all[sid], [taskId]: recovered } };
     });
@@ -1431,7 +1431,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const exercise = d.tasks.find(task => task.id === taskId);
     const taskRevision = builderRevision(exercise?.options);
     const gap = typedGap(exercise) && ["val", "checked"].includes(key);
-    const test = gap || (exercise && lessonWriting(exercise) && ["text", "val"].includes(key)) ||
+    const keys = closedKeys(exercise);
+    const closed = keys && (keys.includes(key) || key === "checked");
+    if (closed && answersRef.current[sid]?.[taskId]?.checked === true) return;
+    const test = closed || gap || (exercise && lessonWriting(exercise) && ["text", "val"].includes(key)) ||
       buttonTest(exercise) && ["ans", "checked"].includes(key);
     const testRound = test ? testRoundToken(answersRef.current[sid]?.[taskId]) : undefined;
     const generation = generationFor(taskId, sid);
@@ -1511,7 +1514,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const exercise = d.tasks.find(task => task.id === taskId);
     const taskRevision = builderRevision(exercise?.options);
     const gap = typedGap(exercise) && ["val", "checked"].includes(key);
-    const test = gap || (exercise && lessonWriting(exercise) && ["text", "val"].includes(key)) ||
+    const keys = closedKeys(exercise);
+    const closed = keys && (keys.includes(key) || key === "checked");
+    if (closed && answersRef.current[sid]?.[taskId]?.checked === true) return;
+    const test = closed || gap || (exercise && lessonWriting(exercise) && ["text", "val"].includes(key)) ||
       buttonTest(exercise) && ["ans", "checked"].includes(key);
     const testRound = test ? testRoundToken(answersRef.current[sid]?.[taskId]) : undefined;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value, ...(meta?.testAnswers ? { ans: meta.testAnswers } : {}) } } }; });
@@ -1621,11 +1627,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
           if (!task || !isAssignedHomeworkTask(task, d.homework) || d.managedWriting?.includes(taskId) ||
               !Number.isSafeInteger(generation) || generation < 0 || !Number.isSafeInteger(rounds) || rounds < 0 ||
               typeof key !== "string") continue;
-          const { value, testRound, testAnswers, gapField, gapValues } = JSON.parse(sessionStorage.getItem(storage)!);
+          const { value, testRound, testAnswers, closedAnswers, gapField, gapValues } = JSON.parse(sessionStorage.getItem(storage)!);
           const queueKey = JSON.stringify([d.id, own, taskId, key]);
           const generationNow = generationFor(taskId, own);
           const revisionChanged = taskRevision !== builderRevision(task.options);
-          if (!revisionChanged && buttonTest(task) && ["ans", "checked"].includes(key) && generation === generationNow &&
+          if (!revisionChanged && ((buttonTest(task) && ["ans", "checked"].includes(key)) || closedKeys(task)?.includes(key) || (closedKeys(task) && key === "checked")) && generation === generationNow &&
               (d.answers[taskId]?.checked === true || typeof testRound === "string" && testRound !== testRoundToken(d.answers[taskId]))) {
             sessionStorage.removeItem(storage);
             continue;
@@ -1646,7 +1652,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               continue;
             }
           }
-          saved.push({ taskId, key, value, storage, generation, rounds, testRound, testAnswers, gapField, gapValues, taskRevision });
+          saved.push({ taskId, key, value, storage, generation, rounds, testRound, testAnswers, closedAnswers, gapField, gapValues, taskRevision });
         } catch { /* Ignore only the unreadable entry. */ }
       }
       if (detached && !pendingStudentText.current.size) {
@@ -1966,7 +1972,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const retryAnswer = async (task: CTask, sid: string, who?: string) => {
     const before = answersRef.current[sid]?.[task.id];
     const isTest = buttonTest(task);
-    const testRound = isTest || typedGap(task) || lessonWriting(task) ? testRoundToken(before) : undefined;
+    const testRound = isTest || closedKeys(task) || typedGap(task) || lessonWriting(task) ? testRoundToken(before) : undefined;
     const scope = latestAnswerScope.current(task.id, sid);
     const result = await (teacher ? rawSend : send)("retry", { taskId: task.id, ...(who ? { studentId: who } : {}),
       testRound, taskRevision: builderRevision(task.options), generation: scope?.generation ?? 0 });
@@ -1994,7 +2000,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         {!assignedHwIds.has(task.id) && STUDENT_KEYS(answers[task.id] as Record<string, unknown> | undefined) && !TYPES[task.type].teacherCheck && <button type="button" className="iconbtn" title={t("cls.retry")} aria-label={t("cls.retry")} onClick={async () => { if (!confirm(t("cls.retryQ"))) return;
           await flushAnswers();
           const result = await retryAnswer(task, own);
-          if (buttonTest(task) && !result.ok && result.error === "reviewed test") alert(en
+          if ((buttonTest(task) || closedKeys(task)) && !result.ok && result.error === "reviewed test") alert(en
             ? "This result has a published review. It is protected; ask your teacher for a fresh assignment."
             : "Преподаватель уже проверил эту работу. Результат сохранён; попроси выдать новое задание."); }}><Icon name="undo" size="sm" /></button>}
       </span>
@@ -2010,7 +2016,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setSandbox((sb) => Object.fromEntries(Object.entries(sb).filter(([k]) => k !== task.id)));
       if (gTeacher && !who) {
         const result = await rawSend("reset", { taskId: task.id });
-        if (!result.ok && (buttonTest(task) || typedGap(task) || lessonWriting(task))) alert(en ? "Select an individual learner to start a new attempt and preserve the checked results."
+        if (!result.ok && (buttonTest(task) || closedKeys(task) || typedGap(task) || lessonWriting(task))) alert(en ? "Select an individual learner to start a new attempt and preserve the checked results."
           : "Выберите конкретного ученика, чтобы начать новую попытку с сохранением результатов.");
       } else {
         await flushAnswers();
@@ -2480,6 +2486,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <LessonWriting key={lockKey} readOnly={inHw && !annotateDraft} onLocked={keys => setLocks(prev => ({ ...prev, [lockKey]: keys }))} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
               publication={d.writingHints?.[annotationKey]} signal={writingSignals[annotationKey]} preview={d.preview}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
+          {sid && sid !== "_" && (!gTeacher || m) && lessonWriting(task) && !task.archivedMaterial &&
+            !task.options.teacherOnly && (!teacher || (!inHw && !d.preview)) &&
+            <AnswerProvider key={lockKey} role={teacher ? "teacher" : "student"} answers={ansBy[sid] ?? {}}
+              onSet={(tid, key, value) => { if (teacher) setAnswerFor(sid, tid, key, value); }}>
+              <WritingCorrections tid={task.id} values={writingValues(task, answer)} teacher={teacher} />
+            </AnswerProvider>}
           {teacher && criteriaWriting(task) && ((annotateDraft && writingComplete(writingValues(task, answer))) ||
             (d.linkedCriteria && writing && task.type === "image" && assignedHwIds.has(task.id) && (!gTeacher || sid) &&
              !returnedHomework.has(task.id) && !writingComplete(writingValues(task, answer)) &&
@@ -2807,14 +2819,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 </details>;
               }
               if (item.generation !== generation || item.rounds !== ((d.answers[item.taskId]?.rounds as unknown[])?.length ?? 0)) return null;
-              if (buttonTest(task) && ["ans", "checked"].includes(item.key) && (d.answers[item.taskId]?.checked === true ||
+              if (((buttonTest(task) && ["ans", "checked"].includes(item.key)) || closedKeys(task)?.includes(item.key) || (closedKeys(task) && item.key === "checked")) && (d.answers[item.taskId]?.checked === true ||
                 typeof item.testRound === "string" && item.testRound !== testRoundToken(d.answers[item.taskId]))) return null;
               return <div key={item.storage} className="alert mb-3">
                 {lang === "ru" ? "В этой вкладке остались несохранённые ответы." : "This tab contains unsaved answers."}
                 <div className="flex flex-wrap gap-2 items-center">
                   <b>{task.title}</b>
                   <span className="small break-all">{previousText(item.key, item.value) || (typeof item.value === "string" ? item.value : "")}</span>
-                  <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value, { testAnswers: item.testAnswers, gapField: item.gapField, gapValues: item.gapValues })}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
+                  <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value, { testAnswers: item.testAnswers, closedAnswers: item.closedAnswers, gapField: item.gapField, gapValues: item.gapValues })}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
                   <button className="btn sm plain" onClick={discard}>{lang === "ru" ? "Оставить сохранённое" : "Keep saved answer"}</button>
                 </div>
               </div>;
@@ -3613,9 +3625,9 @@ function Rounds({ task, a }: { task: CTask; a: Record<string, unknown> | undefin
   const id = useId();
   const count = useRef<HTMLButtonElement>(null);
   const expanded = pinned || (hovered && !dismissed);
-  const rounds = (a?.rounds as { at: string; by: string; p: Record<string, unknown> }[] | undefined) ?? [];
+  const rounds = (a?.rounds as { at: string; by: string; p: Record<string, unknown>; result?: ReturnType<typeof progressOf> }[] | undefined) ?? [];
   if (!rounds.length) return null;
-  const score = (p: Record<string, unknown>) => { const st = progressOf(task, p); if (!st?.length) return null; const sm = summary(st); return isFinal(task, p) ? `${sm.ok}/${sm.total}` : t("cls.roundAnswered", { n: st.filter((x) => x !== "todo").length, total: st.length }); };
+  const score = (p: Record<string, unknown>, saved?: ReturnType<typeof progressOf>) => { const st = saved ?? progressOf(task, p); if (!st?.length) return null; const sm = summary(st); return isFinal(task, p) ? `${sm.ok}/${sm.total}` : t("cls.roundAnswered", { n: st.filter((x) => x !== "todo").length, total: st.length }); };
   const when = (iso: string) => new Date(iso).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
     <div className="rounds" onPointerEnter={(event) => {
@@ -3634,7 +3646,7 @@ function Rounds({ task, a }: { task: CTask; a: Record<string, unknown> | undefin
       </button>
       <div id={id} hidden={!expanded}>
         <div className="rounds-list">{rounds.map((r, i) => {
-          const result = score(r.p);
+          const result = score(r.p, r.result);
           return <span key={i} className="rounds-row">
             <button type="button" className={`pill ${open === i ? "blue" : "grey"}`} aria-expanded={open === i}
               onClick={() => { setPinned(true); setOpen(open === i ? null : i); }}>
