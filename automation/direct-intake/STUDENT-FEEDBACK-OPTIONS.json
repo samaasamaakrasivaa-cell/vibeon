@@ -1,10 +1,15 @@
 {
   "claim_id": "6c783e940739cb4431e9f87fca0fc63e",
   "handoff": null,
-  "issue": null,
+  "issue": 706,
   "key": "STUDENT-FEEDBACK-OPTIONS",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "12d224eff218d550ee1af6408e7775225e6e69be",
+    "branch": "codex/student/unified-feedback",
+    "next": "Unify per-option and task feedback. Test isolated classroom and assigned homework.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
