@@ -29,6 +29,10 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     const options = page => card(page, test.id);
     const flags = async () => (await (await t.request.get(url)).json()).flags;
     const answer = () => db.answer.findFirstOrThrow({ where: { lessonInstanceId: lessonId, taskId: test.id, studentId } });
+    // The isolated lab has loopback connectivity even when Chromium reports no external network.
+    for (const p of [t, s]) {
+      await p.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true }));
+    }
     const navigate = async tab => {
       for (const p of [t, s]) {
         await p.goto(path + tab);
@@ -115,12 +119,20 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     await navigate("homework");
     const gap = card(s, taskId).locator("input.tk-gap").first();
     // Wait for the assignment refresh triggered by the live answer. It can reorder cards.
-    const refreshed = t.waitForResponse(r => new URL(r.url()).pathname === "/class/" + lessonId && r.request().headers().rsc === "1");
-    await gap.fill("two");
-    await gap.blur();
+    await Promise.all([
+      t.waitForResponse(r => r.status() === 200 && new URL(r.url()).pathname === "/class/" + lessonId &&
+        r.request().headers().rsc === "1"),
+      (async () => {
+        await gap.fill("two");
+        await gap.blur();
+      })(),
+    ]);
+    // A streaming RSC response can stay open. Check the actual teacher UI before interacting.
     await t.waitForFunction(id => document.querySelector("#task-" + id + " input.tk-gap")?.value === "two", taskId);
-    await (await refreshed).finished();
-    const dots = card(t, taskId).locator(".tk-tries-dots");
+    // The answer arrives over realtime first. Only refreshed server props set the saved status.
+    await card(t, taskId).getByText("Начато", { exact: true }).waitFor();
+    const dots = card(t, taskId).locator(".tk-tries-dots[data-difficulty]");
+    await dots.waitFor({ state: "visible" });
     await dots.click();
     await t.locator(".hw-gap-popover [data-menu-flag]").click();
     await dots.locator(".tk-flag-badge").waitFor();
