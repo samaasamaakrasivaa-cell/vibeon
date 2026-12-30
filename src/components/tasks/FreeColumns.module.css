@@ -70,8 +70,23 @@
   border-radius: 12px;
   background: #8972da0a;
 }
-.ranking li[draggable="true"] {
+.ranking li[data-movable="true"] {
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ranking li[data-movable="true"] > b {
+  touch-action: none;
+  min-width: 40px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #8972da18;
+}
+.ranking li[data-dragging="true"] {
+  background: #8972da24;
+  cursor: grabbing;
 }
 .ranking li[data-over="true"] {
   outline: 2px solid #8261da;

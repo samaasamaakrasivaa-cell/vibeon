@@ -1,19 +1,52 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useT } from "@/lib/i18n/client";
 import { maxOwn, maxText, rankItems, validRanking, type Ranking } from "@/lib/tasks/free-columns";
 import { useSlot, useTaskRole } from "./store";
 import type { TaskData } from "./TaskView";
 import styles from "./FreeColumns.module.css";
 
+// A native drag can be cancelled before dragstart when the classroom scrolls.
+// Capture the pointer on press and hit-test the live layout, including after scroll.
+type Gesture = {
+  pointer: number;
+  row: HTMLLIElement;
+  scroller: Element;
+  startY: number;
+  x: number;
+  y: number;
+  active: boolean;
+  frame: number;
+};
+function scrollParent(row: Element) {
+  for (let el = row.parentElement; el; el = el.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+  }
+  return document.scrollingElement ?? document.documentElement;
+}
+
+function destination(g: Gesture) {
+  const row = document.elementFromPoint(g.x, g.y)?.closest("li");
+  return row && row.parentElement === g.row.parentElement ? Number(row.dataset.rank) : null;
+}
+
 export function FreeRank({ task }: { task: TaskData }) {
   const ru = useT().lang === "ru";
   const teacher = useTaskRole() === "teacher";
   const initial = rankItems(task.content);
   const [saved, set] = useSlot<Ranking | null>(task.id, "place", null);
+  const gesture = useRef<Gesture | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  useEffect(() => {
+    setDrag(null);
+    setOver(null);
+    return () => {
+      if (gesture.current) cancelAnimationFrame(gesture.current.frame);
+      gesture.current = null;
+    };
+  }, [saved, task.id, task.content, teacher]);
   const [error, setError] = useState(false);
   const [message, say] = useState("");
   if (initial.length < 2 || initial.length > 1000)
@@ -60,6 +93,49 @@ export function FreeRank({ task }: { task: TaskData }) {
     update({ ...p, order: next });
     say((ru ? "Место " : "Position ") + (to + 1) + " · " + items[item]);
   }
+  function start(e: PointerEvent<HTMLLIElement>) {
+    if (locked || !e.isPrimary || e.button !== 0 || gesture.current || (e.target as Element).closest("button")) return;
+    const row = e.currentTarget;
+    row.setPointerCapture(e.pointerId);
+    gesture.current = {
+      pointer: e.pointerId,
+      row,
+      scroller: scrollParent(row),
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      active: false,
+      frame: 0,
+    };
+  }
+  function track(g: Gesture) {
+    if (gesture.current !== g) return;
+    const box =
+      g.scroller === document.scrollingElement
+        ? new DOMRect(0, 0, innerWidth, innerHeight)
+        : g.scroller.getBoundingClientRect();
+    const top = Math.max(0, box.top),
+      bottom = Math.min(innerHeight, box.bottom);
+    if (g.x >= box.left && g.x <= box.right && g.y >= top && g.y <= bottom) {
+      const delta = Math.max(0, g.y - bottom + 48) - Math.max(0, top + 48 - g.y);
+      if (delta) g.scroller.scrollTop += delta / 4;
+    }
+    setOver(destination(g));
+    g.frame = requestAnimationFrame(() => track(g));
+  }
+  function end(e: PointerEvent<HTMLLIElement>, commit: boolean) {
+    const g = gesture.current;
+    if (!g || g.pointer !== e.pointerId) return;
+    cancelAnimationFrame(g.frame);
+    gesture.current = null;
+    setDrag(null);
+    setOver(null);
+    if (!commit || (!g.active && Math.abs(e.clientY - g.startY) < 5)) return;
+    g.x = e.clientX;
+    g.y = e.clientY;
+    const to = destination(g);
+    if (to !== null) move(Number(g.row.dataset.rank), to);
+  }
   return (
     <div className={styles.board}>
       <div className="small">
@@ -77,39 +153,33 @@ export function FreeRank({ task }: { task: TaskData }) {
                 ? "Исходный список · ответа пока нет"
                 : "Original list · no response yet"
             : ru
-              ? "Перетащите варианты или используйте стрелки. Расположите варианты по заданному критерию."
-              : "Drag or use the arrows. Rank from highest to lowest."}
+              ? "Тяните за номер или используйте стрелки. Расположите варианты по заданному критерию."
+              : "Drag the number or use the arrows. Rank from highest to lowest."}
       </div>
       <ol className={styles.ranking}>
         {order.map((id, i) => (
           <li
             key={id}
-            draggable={!locked}
+            data-rank={i}
+            data-movable={!locked}
+            data-dragging={drag === id}
             data-over={over === i}
-            onDragStart={(e) => {
-              e.dataTransfer.setData("text/plain", String(id));
+            onPointerDown={start}
+            onPointerMove={(e) => {
+              const g = gesture.current;
+              if (!g || g.pointer !== e.pointerId) return;
+              g.x = e.clientX;
+              g.y = e.clientY;
+              if (g.active || Math.abs(g.y - g.startY) < 5) return;
+              g.active = true;
               setDrag(id);
+              track(g);
             }}
-            onDragOver={(e) => {
-              if (drag !== null) {
-                e.preventDefault();
-                setOver(i);
-              }
-            }}
-            onDragEnd={() => {
-              setDrag(null);
-              setOver(null);
-            }}
-            onDrop={(e) => {
-              if (drag !== null) {
-                e.preventDefault();
-                move(order.indexOf(drag), i);
-                setDrag(null);
-                setOver(null);
-              }
-            }}
+            onPointerUp={(e) => end(e, true)}
+            onPointerCancel={(e) => end(e, false)}
+            onLostPointerCapture={(e) => end(e, false)}
           >
-            <b>{i + 1}</b>
+            <b title={locked ? undefined : ru ? "Перетащить" : "Drag"}>{i + 1}</b>
             <span>
               {id >= firstOwn && <small>{ru ? "Свой вариант" : "Own idea"} · </small>}
               {items[id]}

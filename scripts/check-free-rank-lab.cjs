@@ -82,6 +82,20 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
       false,
     );
     const rows = (p) => p.locator("ol li");
+    // Reproduce a partial drop target. The browser scrolls between press and
+    // release, which used to cancel HTML dragstart without saving an answer.
+    await s.setViewportSize({ width: 390, height: 844 });
+    await open(s, "lesson");
+    await rows(S).first().dragTo(rows(S).nth(2));
+    await rows(T).nth(2).getByText(ideas[0], { exact: true }).waitFor();
+    assert.deepEqual((await answer()).payload.place.order, [1, 2, 0, 3, 4, 5]);
+    await s.setViewportSize({ width: 1360, height: 900 });
+    await rows(S)
+      .nth(1)
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await rows(S).nth(2).dragTo(rows(S).first());
+    await rows(T).first().getByText(ideas[0], { exact: true }).waitFor();
+    assert.deepEqual((await answer()).payload.place.order, [0, 1, 2, 3, 4, 5]);
     await rows(S).first().dragTo(rows(S).nth(2));
     await rows(T).nth(2).getByText(ideas[0], { exact: true }).waitFor();
     assert.deepEqual((await answer()).payload.place.order, [1, 2, 0, 3, 4, 5]);
