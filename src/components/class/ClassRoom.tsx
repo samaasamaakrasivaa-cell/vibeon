@@ -2488,7 +2488,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
           {sid && sid !== "_" && (!gTeacher || m) && lessonWriting(task) && !task.archivedMaterial &&
             !task.options.teacherOnly && (!teacher || (!inHw && !d.preview)) &&
-            <AnswerProvider key={lockKey} role={teacher ? "teacher" : "student"} answers={ansBy[sid] ?? {}}
+            <AnswerProvider key={"corrections:" + lockKey} role={teacher ? "teacher" : "student"} answers={ansBy[sid] ?? {}}
               onSet={(tid, key, value) => { if (teacher) setAnswerFor(sid, tid, key, value); }}>
               <WritingCorrections tid={task.id} values={writingValues(task, answer)} teacher={teacher} />
             </AnswerProvider>}

@@ -43,7 +43,12 @@ export function LessonWriting(props: Props) {
         const result: Result = await response.json();
         if (controller.signal.aborted) return;
         checked.current = hint;
-        setPublished(result.fields ? { identity, fields: result.fields } : undefined);
+        // MarkedText holds the selected span by reference. A second read on
+        // reconnect must not dismiss that selection for an identical report.
+        const fields = result.fields;
+        setPublished(previous => !fields ? undefined :
+          previous?.identity === identity && JSON.stringify(previous.fields) === JSON.stringify(fields)
+            ? previous : { identity, fields });
       } catch { /* Manual read remains available if the network fails. */ }
     }, 150);
     return () => { clearTimeout(timer); controller.abort(); };
