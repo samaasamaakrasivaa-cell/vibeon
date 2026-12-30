@@ -34,7 +34,8 @@ import { HomeworkRewardProvider } from "./HomeworkReward";
 import { homeworkMaterialTitle } from "@/lib/class/homework-material-title";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
-import { DifficultyContext, DifficultySlot } from "../tasks/DifficultySlot";
+import { hasFeedbackMenu, wholeDifficulty } from "@/lib/class/difficulties";
+import { DifficultyContext } from "../tasks/DifficultySlot";
 import { useDifficulties } from "./Difficulties";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -1988,6 +1989,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const hwIndex = inHw ? hwTasks.findIndex((x) => x.id === task.id) : -1;
     return (
       <div className="bld-acts">
+        {!task.options?.teacherOnly && !task.archivedMaterial && !task.hidden && wholeDifficulty(task) &&
+          difficulties.slot(task, sid, inHw, true)?.(0).control}
         {!task.options?.teacherOnly && <button type="button" className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={showLabel} aria-label={showLabel} disabled={!inHw && isHidden} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); flashTask(task.id); }}><Icon name="pointer" size="sm" /></button>}
         {!inHw && <>
           {homeworkHouse(task)}
@@ -2296,7 +2299,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               return result.ok ? result.layer as ImageLayer : null;
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
-          <DifficultyContext.Provider value={inHw || !teacher || d.preview ? null : difficulties.slot(task, sid)}>
+          <DifficultyContext.Provider value={!teacher || d.preview || task.hidden || task.archivedMaterial || task.options?.teacherOnly || !hasFeedbackMenu(task.type) ? null : difficulties.slot(task, sid, inHw)}>
           <TaskCard key={`${resetTick[task.id] ?? 0}:${builderRevision(task.options) ?? ""}`} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
             body={inHw && writing && !annotateDraft && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
               <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
@@ -2304,10 +2307,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
             </> : undefined}
             actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
-            compactToolbar afterHeading={<>
-              {(["essay", "record"].includes(task.type) || (task.type === "text" && task.options.markable) || (materialWriting(task) && task.type !== "mark")) && <DifficultySlot index={0} />}
-              {lessonDetails}
-            </>} footer={footer} />
+            compactToolbar afterHeading={lessonDetails} footer={footer} />
           </DifficultyContext.Provider>
           </WordSetContext.Provider>
           </LessonImageContext.Provider>
@@ -2924,10 +2924,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
             </div>
             {teacher && !d.preview && difficulties.list(flag => {
               if (gTeacher) setTaskView(v => ({ ...v, [flag.task]: flag.sid }));
-              spotlight(flag.task, "lesson");
+              const hw = d.tasks.find(task => task.id === flag.task)?.section === "homework";
+              if (hw && gTeacher) setHomeworkSelection({ lesson: d.id, learner: flag.sid });
+              spotlight(flag.task, hw ? "homework" : "lesson");
               requestAnimationFrame(() => requestAnimationFrame(() => {
                 const target = document.getElementById("task-" + flag.task)
-                  ?.querySelector<HTMLButtonElement>(`[data-difficulty="${flag.index}"]`);
+                  ?.querySelector<HTMLButtonElement>(`[data-difficulty="${flag.index}"]${flag.option === undefined ? "" : `[data-option="${flag.option}"]`}`)
+                  ?? document.getElementById("task-" + flag.task)?.querySelector<HTMLButtonElement>("[data-difficulty]");
                 target?.scrollIntoView({ block: "center" });
                 target?.focus({ preventScroll: true });
               }));

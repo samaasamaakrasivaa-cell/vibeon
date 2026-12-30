@@ -1,8 +1,8 @@
 "use client";
 import { createContext, useContext, type ReactNode } from "react";
 
-// Task previews, homework and student views have no provider.
-export const DifficultyContext = createContext<((index: number, menu?: boolean) => {
+// Task previews and student views have no provider.
+export const DifficultyContext = createContext<((index: number, menu?: boolean, option?: number) => {
   control: ReactNode; marked: boolean; failed: boolean;
 }) | null>(null);
 export function DifficultySlot({ index }: { index: number }) {

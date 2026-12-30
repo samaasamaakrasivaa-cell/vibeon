@@ -3,10 +3,13 @@ import { classAccess, type LiveState } from "@/lib/live/access";
 import { db } from "@/lib/db";
 import { readWritingWork } from "@/lib/homework-writing";
 import { builderRevision } from "@/lib/tasks/builder-revision";
-import { testRoundToken } from "@/lib/tasks/test-result";
+import { buttonTest, testRoundToken } from "@/lib/tasks/test-result";
 import { cleanTags } from "@/lib/tasks/tags";
 import { carriedOne, isEmptyPayload } from "@/lib/class/carry";
-import { attemptKey, difficultyItems } from "@/lib/class/difficulties";
+import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
+import { isAssignedHomeworkTask } from "@/lib/homework-review";
+import { parse } from "@/lib/tasks/parse";
+import { attemptKey, difficultyItems, wholeDifficulty } from "@/lib/class/difficulties";
 import { displayDifficulties, itemIdentities, readDifficulties, recordDifficulty } from "@/lib/class/difficulty-store";
 
 export const dynamic = "force-dynamic";
@@ -50,37 +53,55 @@ export async function POST(req: Request, ctx: Context) {
   return db.$transaction(async tx => {
     // Same lock order as reset/retry. Never write to Answer or the public event bus.
     await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${member.id} FOR UPDATE`;
-    const lesson = await tx.lessonInstance.findUnique({ where: { id: member.id } });
+    const lesson = await tx.lessonInstance.findUnique({ where: { id: member.id }, include: { homework: true } });
     const current = member.id === host.id ? lesson : await tx.lessonInstance.findUnique({ where: { id: host.id } });
     if (!lesson || !current?.templateId || lesson.studentId !== sid || lesson.teacherId !== userId ||
         current.teacherId !== userId || lesson.slotId !== current.slotId || lesson.slotId !== member.slotId) return error(409);
-    const template = current.templateId;
+    const template = body.template;
+    if (typeof template !== "string" || !template) return error(400);
     await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${body.task} AND "templateId" = ${template} FOR SHARE`;
-    const task = await tx.task.findFirst({ where: { id: body.task, templateId: template, section: "lesson", hidden: false,
+    const task = await tx.task.findFirst({ where: { id: body.task, templateId: template, section: { in: ["lesson", "homework"] }, hidden: false,
       template: { unit: { course: { teacherId: userId } } } } });
-    if (!task) return error(409);
+    if (!task || (task.options as { teacherOnly?: boolean } | null)?.teacherOnly) return error(409);
+    const homework = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
+    // Automatic assignment only covers the pinned template. An older template needs explicit evidence.
+    const assigned = !!lesson.homework && isAssignedHomeworkTask(task, homework) &&
+      (template === current.templateId || homeworkTaskIds(homework).includes(task.id));
+    if ((body.homework || task.section === "homework" || template !== current.templateId) && !assigned) return error(409);
+    if (body.whole !== undefined && (body.whole !== true || body.index !== 0 || !wholeDifficulty(task))) return error(400);
     const items = difficultyItems(task);
     if (body.index >= items.length) return error(409);
     const saved = await readDifficulties(tx, userId, [lesson.id]);
     const answer = await tx.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: {
       lessonInstanceId: lesson.id, studentId: sid, taskId: task.id,
     } }, select: { payload: true } });
-    const previous = (!answer || isEmptyPayload(answer.payload)) && lesson.templateId === template
+    const previous = !assigned && (!answer || isEmptyPayload(answer.payload)) && lesson.templateId === template
       ? await carriedOne(lesson.id, sid, task.id) : null;
     const scope = { lesson: lesson.id, sid, task: task.id, template, pin: (current.live as LiveState)?.templatePinnedAt ?? 0,
       generation: readWritingWork(lesson.live).history?.[task.id]?.length ?? 0,
       round: testRoundToken((previous?.payload ?? answer?.payload) as Record<string, unknown> | undefined),
       revision: builderRevision(task.options) ?? null, reset: saved.resets[JSON.stringify([lesson.id, task.id])] ?? "" };
     if (attemptKey(scope) !== attemptKey(body)) return error(409);
-    const itemId = itemIdentities(task.type, items)[body.index];
-    const active = saved.flags.find(f => attemptKey(f) === attemptKey(scope) && f.itemId === itemId);
+    const itemId = itemIdentities(task.type, body.whole ? [items] : items)[body.index];
+    const option = body.option;
+    const active = saved.flags.find(f => attemptKey(f) === attemptKey(scope) && f.itemId === itemId &&
+      f.option === option && f.whole === body.whole);
+    if (option !== undefined && body.on && !active) {
+      const parsed = task.type === "test" && parse("test", task.content);
+      const question = parsed && parsed.kind === "test" && parsed.qs[body.index];
+      const result = (previous?.payload ?? answer?.payload) as { ans?: number[][]; checked?: boolean } | null;
+      const selected = result?.ans?.[body.index];
+      if (!question || !Number.isSafeInteger(option) || option < 0 || option >= question.options.length ||
+          question.correct.includes(option) || !Array.isArray(selected) || !selected.includes(option) ||
+          (buttonTest(task) && result?.checked !== true)) return error(409);
+    }
     if (!body.on && active) {
       if (active.id !== body.id) return error(409);
       await tx.note.update({ where: { id: active.id, userId }, data: { done: true } });
     } else if (body.on && !active) {
       const tags = cleanTags((task.options as { tags?: unknown })?.tags);
-      await recordDifficulty(tx, userId, { ...scope, itemId, index: body.index, type: task.type, title: task.title,
-        topic: tags?.topic, topicName: tags?.topicName, itemTopic: tags?.items?.[body.index] });
+      await recordDifficulty(tx, userId, { ...scope, itemId, option, whole: body.whole, index: body.index, type: task.type, title: task.title,
+        topic: tags?.topic, topicName: tags?.topicName, itemTopic: body.whole ? undefined : tags?.items?.[body.index] });
     }
     const snapshot = await displayDifficulties(tx, userId, slot.map(l => l.id));
     return Response.json({ ...snapshot, generations: generations(slot) }, { headers });

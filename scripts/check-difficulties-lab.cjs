@@ -24,9 +24,9 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     }, [task.id, index, on], { timeout: 8000 });
     const clickFlag = async (task, index) => {
       const trigger = flag(task, index);
-      if (task !== gap) return trigger.click();
+      if (await trigger.getAttribute("aria-expanded") === null) return trigger.click();
       if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
-      await card(t, gap).locator('[data-menu-flag="' + index + '"]').click();
+      await trigger.locator("..").locator('[data-menu-flag="' + index + '"]').click();
     };
     const toggle = async (task, index, on) => {
       const response = t.waitForResponse(r => r.url().endsWith(url) && r.request().method() === "POST", { timeout: 6000 });
@@ -80,6 +80,8 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     assert.equal(saved.title, test.title);
     assert.equal(saved.topicName, "Past tense");
     assert.equal(saved.index, 1);
+    assert.equal(saved.option, 1);
+    assert.equal((await t.request.post(url, { data: { ...saved, option: 0, on: true } })).status(), 409);
     assert.equal((await s.request.get(url)).status(), 403);
     assert.equal((await s.request.post(url, { data: { ...saved, on: false } })).status(), 403);
     assert.equal((await t.request.post(url, { data: { ...saved, sid: "unrelated", on: true } })).status(), 403);
@@ -136,7 +138,7 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     assert.deepEqual(await answer(), oldAnswer);
     await t.goto(path + "?tab=homework");
     await t.locator("#task-" + taskId).waitFor({ state: "attached" });
-    assert.equal(await t.locator("[data-difficulty]").count(), 0);
+    assert.equal(await t.locator("#task-" + taskId + " [data-difficulty]").count(), 1);
     assert.equal(await db.answer.count({ where: { lessonInstanceId: lessonId, taskId } }), 0);
   } finally { await db.$disconnect(); }
 };
