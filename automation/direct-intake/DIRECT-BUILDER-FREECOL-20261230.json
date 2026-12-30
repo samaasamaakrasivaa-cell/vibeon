@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "12d224eff218d550ee1af6408e7775225e6e69be",
     "branch": "codex/builder/704-freecol",
-    "head_sha": "cc448e76b730ac20f7475b88b001f3f52abb7332",
+    "head_sha": "75ea500e53eac3762b1b08cbdcde9018fbc15870",
     "next": "Check exact CI and lab, coordinate review.",
     "pr": 708,
     "stage": "review",
-    "test_run": 52818473713
+    "test_run": 52818941568
   },
   "release": null,
   "source": "direct",
