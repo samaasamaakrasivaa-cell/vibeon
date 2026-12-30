@@ -1,10 +1,15 @@
 {
   "claim_id": "0a55b62ac9f0473ca2f26187a05322b9",
   "handoff": null,
-  "issue": null,
+  "issue": 704,
   "key": "DIRECT-BUILDER-FREECOL-20261230",
   "owner": "05-builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "12d224eff218d550ee1af6408e7775225e6e69be",
+    "branch": "codex/builder/704-freecol",
+    "next": "Implement and verify freecol with preserved history.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
