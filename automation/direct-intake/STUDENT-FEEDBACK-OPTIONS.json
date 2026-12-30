@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "12d224eff218d550ee1af6408e7775225e6e69be",
     "branch": "codex/student/unified-feedback",
-    "head_sha": "cea36f1ff7b01d3f43c4bcec184e1a389d189f91",
+    "head_sha": "54227fdb3da83f2c05d7611de06f45eaed40da65",
     "next": "Repeat independent lab on refreshed feedback scenario. Wait for CI. Preserve VideoRoom and DifficultyContext with #709. No release authorized.",
     "pr": 710,
     "stage": "review",
-    "test_run": 52827234560
+    "test_run": 52827887512
   },
   "release": null,
   "source": "direct",
