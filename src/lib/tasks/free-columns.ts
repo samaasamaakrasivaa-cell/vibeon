@@ -31,28 +31,26 @@ export type Layout = NonNullable<ReturnType<typeof freeColumns>>;
 export type Placement = {
   targets: number[];
   own: { text: string; to: number }[];
-  draft: string;
+  draft: { to: number; index: number | null; text: string } | null;
   finished: boolean;
 };
 export const maxOwn = 40;
 export const maxText = 240;
+const text = (v: unknown): v is string => typeof v === "string" && v.length <= maxText && !/[\r\n\0]/.test(v);
 export function emptyPlacement(layout: Layout): Placement {
-  return { targets: layout.items.map(() => -1), own: [], draft: "", finished: false };
+  return { targets: layout.items.map(() => -1), own: [], draft: null, finished: false };
 }
 export function ready(p: Placement) {
-  return (
-    !p.draft.trim() && p.targets.every((i) => i >= 0) && (p.targets.length > 0 || p.own.some((item) => item.to >= 0))
-  );
+  return !p.draft && p.targets.every((i) => i >= 0) && (p.targets.length > 0 || p.own.some((item) => item.to >= 0));
 }
 export function validPlacement(layout: Layout, input: unknown): input is Placement {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const p = input as Placement;
   const target = (n: number) => Number.isInteger(n) && n >= -1 && n < layout.names.length;
-  const text = (v: unknown): v is string => typeof v === "string" && v.length <= maxText && !/[\r\n\0]/.test(v);
+
   return (
     Object.keys(p).length === 4 &&
     typeof p.finished === "boolean" &&
-    text(p.draft) &&
     Array.isArray(p.targets) &&
     p.targets.length === layout.items.length &&
     p.targets.every(target) &&
@@ -61,13 +59,27 @@ export function validPlacement(layout: Layout, input: unknown): input is Placeme
     p.own.every(
       (x) => x && typeof x === "object" && Object.keys(x).length === 2 && text(x.text) && x.text.trim() && target(x.to),
     ) &&
+    (p.draft === null ||
+      (typeof p.draft === "object" &&
+        !Array.isArray(p.draft) &&
+        Object.keys(p.draft).length === 3 &&
+        text(p.draft.text) &&
+        target(p.draft.to) &&
+        (p.draft.index === null
+          ? p.draft.to >= 0 && p.own.length < maxOwn
+          : Number.isInteger(p.draft.index) && p.own[p.draft.index]?.to === p.draft.to))) &&
     (!p.finished || ready(p)) &&
     JSON.stringify(p).length <= 20000
   );
 }
 
 export const isFreeSort = (type?: string) => type === "freecolumns" || type === "freerank";
-export type Ranking = { order: number[]; finished: boolean };
+export type Ranking = {
+  order: number[];
+  own: string[];
+  draft: { index: number | null; text: string } | null;
+  finished: boolean;
+};
 export const rankItems = (content: string) =>
   content
     .split("\n")
@@ -79,12 +91,25 @@ export function validRanking(count: number, input: unknown): input is Ranking {
   return (
     count >= 2 &&
     count <= 1000 &&
-    Object.keys(r).length === 2 &&
+    Object.keys(r).length === 4 &&
+    Array.isArray(r.own) &&
+    r.own.length <= maxOwn &&
+    r.own.every((v) => text(v) && v.trim()) &&
+    (r.draft === null ||
+      (!r.finished &&
+        typeof r.draft === "object" &&
+        !Array.isArray(r.draft) &&
+        Object.keys(r.draft).length === 2 &&
+        text(r.draft.text) &&
+        (r.draft.index === null
+          ? r.own.length < maxOwn
+          : Number.isInteger(r.draft.index) && r.draft.index >= 0 && r.draft.index < r.own.length))) &&
     typeof r.finished === "boolean" &&
     Array.isArray(r.order) &&
-    r.order.length === count &&
-    new Set(r.order).size === count &&
-    r.order.every((i) => Number.isInteger(i) && i >= 0 && i < count)
+    r.order.length === count + r.own.length &&
+    new Set(r.order).size === r.order.length &&
+    r.order.every((i) => Number.isInteger(i) && i >= 0 && i < r.order.length) &&
+    JSON.stringify(r).length <= 20000
   );
 }
 

@@ -21,7 +21,7 @@ for (const type of ["freecolumns", "freerank"] as const) {
   const p =
     type === "freecolumns"
       ? { ...emptyPlacement(freeColumns(task.content)!), targets: [1, 2] }
-      : { order: [3, 4, 0, 1, 2, 5], finished: false };
+      : { order: [3, 4, 0, 1, 2, 5], own: [], draft: null, finished: false };
   assert(validSort(task, p));
   assert.equal(homeworkTaskDone(task, { place: p }), false);
   const completed = { place: { ...p, finished: true } };

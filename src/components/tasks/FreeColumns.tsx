@@ -49,9 +49,24 @@ export function FreeColumns({ task }: { task: TaskData }) {
     });
     pick(null);
   };
-  const add = (to: number) => {
-    if (!p.draft.trim() || p.own.length >= maxOwn) return;
-    update({ ...p, draft: "", own: [...p.own, { text: p.draft.trim(), to }] });
+  const begin = (to: number, index: number | null) => {
+    if (p.draft) return;
+    pick(null);
+    update({ ...p, draft: { to, index, text: index === null ? "" : p.own[index].text } });
+  };
+  const save = () => {
+    if (!p.draft?.text.trim()) return;
+    const { to, index, text } = p.draft;
+    const entry = { to, text: text.trim() };
+    update({
+      ...p,
+      draft: null,
+      own: index === null ? [...p.own, entry] : p.own.map((x, i) => (i === index ? entry : x)),
+    });
+  };
+  const remove = (index: number) => {
+    pick(null);
+    update({ ...p, own: p.own.filter((_, i) => i !== index) });
   };
   const bins = new Map<number, number[]>();
   items.forEach(({ to }, i) => {
@@ -60,7 +75,51 @@ export function FreeColumns({ task }: { task: TaskData }) {
   });
   const bin = (name: string, to: number) => (
     <section className={styles.bin} key={to} aria-label={name}>
-      <strong>{name}</strong>
+      <div className={styles.head}>
+        <strong>{name}</strong>
+        {!readOnly && to >= 0 && (
+          <button
+            type="button"
+            className={styles.plus}
+            disabled={!!p.draft || p.own.length >= maxOwn}
+            aria-label={(ru ? "Добавить вариант · " : "Add idea · ") + name}
+            onClick={() => begin(to, null)}
+          >
+            +
+          </button>
+        )}
+      </div>
+      {p.draft?.to === to &&
+        (readOnly ? (
+          <small>
+            {ru ? "Черновик" : "Draft"} · {p.draft.text}
+          </small>
+        ) : (
+          <div className={styles.composer}>
+            <input
+              className="input"
+              autoFocus
+              maxLength={maxText}
+              value={p.draft.text}
+              aria-label={ru ? "Свой вариант" : "Your idea"}
+              placeholder={ru ? "Свой вариант" : "Your idea"}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  save();
+                }
+              }}
+              onChange={(e) => update({ ...p, draft: { ...p.draft!, text: e.target.value } })}
+            />
+            <button className="btn sm tinted" type="button" disabled={!p.draft.text.trim()} onClick={save}>
+              {p.draft.index === null ? (ru ? "Добавить" : "Add") : ru ? "Сохранить" : "Save"}
+            </button>
+            <button className="btn sm" type="button" onClick={() => update({ ...p, draft: null })}>
+              {ru ? "Отмена" : "Cancel"}
+            </button>
+          </div>
+        ))}
+
       <div className={styles.tiles}>
         {bins.get(to)?.map((i) => {
           const label = (
@@ -72,7 +131,13 @@ export function FreeColumns({ task }: { task: TaskData }) {
           return readOnly ? (
             <span key={i}>{label}</span>
           ) : (
-            <button type="button" key={i} aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
+            <button
+              type="button"
+              key={i}
+              disabled={!!p.draft}
+              aria-pressed={picked === i}
+              onClick={() => pick(picked === i ? null : i)}
+            >
               {label}
             </button>
           );
@@ -83,10 +148,15 @@ export function FreeColumns({ task }: { task: TaskData }) {
           {to < 0 ? (ru ? "Убрать из колонки" : "Return to bank") : ru ? "Перенести сюда" : "Move here"}
         </button>
       )}
-      {!readOnly && to >= 0 && p.draft.trim() && (
-        <button type="button" className="btn sm" onClick={() => add(to)}>
-          {ru ? "+ Добавить сюда" : "+ Add here"}
-        </button>
+      {!readOnly && !p.draft && picked !== null && picked >= ownStart && selected?.to === to && (
+        <div className={styles.composer}>
+          <button type="button" className="btn sm" onClick={() => begin(to, picked - ownStart)}>
+            {ru ? "Изменить" : "Edit"}
+          </button>
+          <button type="button" className="btn sm" onClick={() => remove(picked - ownStart)}>
+            {ru ? "Удалить вариант" : "Delete idea"}
+          </button>
+        </div>
       )}
     </section>
   );
@@ -107,29 +177,12 @@ export function FreeColumns({ task }: { task: TaskData }) {
                 ? "Выберите колонку для «" + selected.text + "»"
                 : "Choose a column for “" + selected.text + "”"
               : ru
-                ? "Нажмите на вариант, затем выберите колонку."
-                : "Select an idea, then a column."}
+                ? "Выберите карточку и колонку. Нажмите + для своей идеи."
+                : "Select a card and a column. Use + for your own idea."}
       </div>
       {(!readOnly || bins.has(-1)) && bin(ru ? "Варианты" : "Ideas", -1)}
-      {!readOnly && p.own.length < maxOwn && (
-        <label>
-          {ru ? "Свой вариант" : "Your idea"}
-          <input
-            className="input"
-            placeholder={ru ? "Введите текст и нажмите «Добавить сюда» в колонке" : "Type an idea and choose Add here"}
-            value={p.draft}
-            maxLength={maxText}
-            onChange={(e) => {
-              pick(null);
-              update({ ...p, draft: e.target.value });
-            }}
-          />
-        </label>
-      )}
-      {teacher && p.draft && (
-        <small>
-          {ru ? "Черновик" : "Draft"} · {p.draft}
-        </small>
+      {!readOnly && p.own.length >= maxOwn && (
+        <small>{ru ? "Достигнут лимит своих вариантов" : "Own idea limit reached"}</small>
       )}
       <div className={styles.grid}>{layout.names.map(bin)}</div>
       {error && <p role="alert">{ru ? "Сократите текст варианта" : "Shorten your idea"}</p>}

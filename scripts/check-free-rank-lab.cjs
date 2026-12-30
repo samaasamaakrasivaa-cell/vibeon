@@ -66,7 +66,7 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     const invalid = {
       type: "answer",
       key: "place",
-      value: { order: [0, 0, 0, 0, 0, 0], finished: true },
+      value: { own: [], draft: null, order: [0, 0, 0, 0, 0, 0], finished: true },
       expected: null,
       testRound: "0",
       taskId: task.id,
@@ -75,7 +75,9 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     assert.equal((await s.request.post(endpoint, { data: invalid })).ok(), false);
     assert.equal(
       (
-        await t.request.post(endpoint, { data: { ...invalid, value: { order: [0, 1, 2, 3, 4, 5], finished: true } } })
+        await t.request.post(endpoint, {
+          data: { ...invalid, value: { own: [], draft: null, order: [0, 1, 2, 3, 4, 5], finished: true } },
+        })
       ).ok(),
       false,
     );
@@ -89,16 +91,44 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     await rows(T).nth(1).getByText(ideas[0], { exact: true }).waitFor();
     await s.reload();
     await rows(S).nth(1).getByText(ideas[0], { exact: true }).waitFor();
+    const fieldOwn = S.getByLabel("Свой пункт");
+    for (const text of ["Remove me", "I read the news."]) {
+      await b(S, "+ Свой пункт").click();
+      await fieldOwn.fill(text);
+      await b(S, "Добавить").click();
+    }
+    await b(S, "Выше · I read the news.").click();
+    await b(S, "Выше · Remove me").click();
+    await b(S, "Удалить · Remove me").click();
+    await b(S, "Изменить · I read the news.").click();
+    await s.context().setOffline(true);
+    await fieldOwn.fill("I use maps.");
+    await s.waitForTimeout(1050);
+    await s.context().setOffline(false);
+    await T.getByText(/Черновик.*I use maps/).waitFor();
+    await s.reload();
+    assert.equal(await fieldOwn.inputValue(), "I use maps.");
+    await b(S, "Сохранить").click();
+    await b(S, "Выше · I use maps.").click();
+    await rows(T).nth(5).getByText("I use maps.", { exact: false }).last().waitFor();
+    await s.reload();
+    await b(S, "Ниже · I use maps.").click();
+    await rows(T).nth(6).getByText("I use maps.", { exact: false }).last().waitFor();
     await T.getByTitle("Отправить в домашку").click();
     await T.locator("button.bd-on").waitFor();
     await Promise.all([open(t, "homework"), open(s, "homework")]);
     await b(S, "Выше · " + ideas[5]).click();
+    await b(S, "+ Свой пункт").click();
+    await fieldOwn.fill("Reading for class");
+    await fieldOwn.press("Enter");
+    await b(S, "Выше · Reading for class").click();
     await b(S, "Завершить ранжирование").click();
     await T.getByText(/Без оценки.*Завершено/).waitFor();
     const hw = await answer();
     assert.equal(hw.status, "SUBMITTED");
     assert.equal(hw.teacherReview, null);
-    assert.deepEqual(hw.payload.place.order, [1, 0, 2, 3, 5, 4]);
+    assert.deepEqual(hw.payload.place.order, [1, 0, 2, 3, 5, 4, 7, 6]);
+    assert.deepEqual(hw.payload.place.own, ["I use maps.", "Reading for class"]);
     await t.reload();
     await rows(T).nth(4).getByText(ideas[5], { exact: true }).waitFor();
     await b(T, "Другие действия задания").click();

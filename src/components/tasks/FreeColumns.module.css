@@ -94,3 +94,47 @@
   opacity: 0.4;
   cursor: default;
 }
+.head,
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.head {
+  justify-content: space-between;
+}
+.head strong {
+  flex: 1;
+  min-width: 0;
+}
+.board .plus {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  border: 1px solid #9086bc66;
+  background: #9770fe19;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.board button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.composer input {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.edit {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.edit button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

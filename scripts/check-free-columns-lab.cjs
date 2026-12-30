@@ -120,13 +120,33 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     await b(S, "Night messages").press("Enter");
     await b(bin(S, "Ditch"), "Перенести сюда").press("Space");
     await bin(T, "Ditch").getByText("Night messages").waitFor();
+    const plus = (name) => b(S, "Добавить вариант · " + name);
+    assert.equal(await S.getByRole("button", { name: /Добавить вариант ·/ }).count(), 3);
+    await plus("Keep").click();
     const draft = S.getByLabel("Свой вариант");
     await draft.fill("Weekend plans");
     await T.getByText(/Черновик.*Weekend plans/).waitFor();
     await s.reload();
     await draft.waitFor();
     assert.equal(await draft.inputValue(), "Weekend plans");
-    await b(bin(S, "Keep"), "+ Добавить сюда").click();
+    await b(bin(S, "Keep"), "Добавить").click();
+    await plus("Keep").click();
+    await draft.fill("Tea break");
+    await draft.press("Enter");
+    await b(S, "Свой вариант · Tea break").click();
+    await b(S, "Изменить").click();
+    await s.context().setOffline(true);
+    await draft.fill("Lunch break");
+    await s.waitForTimeout(1100);
+    await s.context().setOffline(false);
+    await T.getByText(/Черновик.*Lunch break/).waitFor();
+    await s.reload();
+    assert.equal(await draft.inputValue(), "Lunch break");
+    await b(S, "Сохранить").click();
+    await bin(T, "Keep").getByText("Lunch break", { exact: false }).last().waitFor();
+    await b(S, "Свой вариант · Lunch break").click();
+    await b(S, "Удалить вариант").click();
+    await bin(T, "Keep").getByText("Lunch break", { exact: false }).last().waitFor({ state: "hidden" });
     await bin(S, "Keep").getByText("Weekend plans", { exact: false }).last().click();
     await b(S, "Убрать из колонки").click();
     await bin(S, "Варианты").getByText("Weekend plans", { exact: false }).last().click();
@@ -155,7 +175,7 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     assert.equal((await s.request.post(api, { data: stale })).status(), 409);
     s.once("dialog", (d) => d.accept());
     await S.getByTitle("Решить заново").click();
-    await draft.waitFor();
+    await plus("Keep").waitFor();
     assert.deepEqual((await answer()).payload.rounds[0].p.place, first.payload.place);
     assert.equal((await s.request.post(api, { data: stale })).status(), 409);
     await T.getByTitle("Отправить в домашку").click();
@@ -165,8 +185,9 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
       await b(S, name).click();
       await b(bin(S, "Keep"), "Перенести сюда").click();
     }
+    await plus("Ditch").click();
     await draft.fill("Homework idea");
-    await b(bin(S, "Ditch"), "+ Добавить сюда").click();
+    await b(bin(S, "Ditch"), "Добавить").click();
     await b(S, "Завершить распределение").click();
     await T.getByText(/Без оценки.*Завершено/).waitFor();
     await Promise.all([t.reload(), s.reload()]);
@@ -180,8 +201,8 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     await b(T, "Задать заново").click();
     await b(dlg, "Задать заново").click();
     await dlg.waitFor({ state: "hidden" });
-    await draft.waitFor();
-    assert.equal(await draft.inputValue(), "");
+    await plus("Keep").waitFor();
+    assert.equal(await draft.count(), 0);
     assert.equal(await S.getByText("Homework idea", { exact: false }).filter({ visible: true }).count(), 0);
     await S.getByText(/Прошлые выдачи/)
       .first()
