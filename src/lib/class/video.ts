@@ -8,7 +8,7 @@ export type VideoSnapshot = { version: string; now: number; playback: Playback |
 
 function timestamp(value: string | null) {
   const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i.exec(value ?? "");
-  return m ? Number(m[1] ?? 0)*3600 + Number(m[2] ?? 0)*60 + Number(m[3] ?? 0) : 0;
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 }
 
 export function youtubeClip(options: TaskOptions): Clip | null {
@@ -17,12 +17,13 @@ export function youtubeClip(options: TaskOptions): Clip | null {
   const source = videoEmbed(url);
   if (source?.host !== "youtube") return null;
   const videoId = new URL(source.src).pathname.split("/").pop()!;
-  const {searchParams: params, hash} = new URL(url);
+  const { searchParams: params, hash } = new URL(url);
   const explicit = options.clipStart != null || options.clipEnd != null;
-  const start = explicit ? Math.round(options.clipStart ?? 0)
+  const start = explicit
+    ? Math.round(options.clipStart ?? 0)
     : timestamp(params.get("start") ?? params.get("t") ?? new URLSearchParams(hash.slice(1)).get("t"));
   const end = explicit ? Math.round(options.clipEnd ?? 0) : timestamp(params.get("end"));
-  return {videoId, start: Math.max(0, start), end: end > start ? end : undefined};
+  return { videoId, start: Math.max(0, start), end: end > start ? end : undefined };
 }
 
 export function videoSlot(template: string, pin: number, id: string, options: TaskOptions) {

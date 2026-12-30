@@ -5,7 +5,7 @@ import type { Playback } from "../class/video";
 // command in a lesson, an answer, the course template or a learner profile.
 type Entry = { slot: string; version: string; at: number; playback: Playback | null };
 const globalVideo = globalThis as typeof globalThis & { videoRooms?: Map<string, Entry> };
-const rooms = globalVideo.videoRooms ??= new Map<string, Entry>();
+const rooms = (globalVideo.videoRooms ??= new Map<string, Entry>());
 export function videoState(room: string) {
   const state = rooms.get(room);
   if (state && Date.now() - state.at < 2 * 60 * 60 * 1000) return state;
