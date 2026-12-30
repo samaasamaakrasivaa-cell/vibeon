@@ -1,3 +1,4 @@
+import { isFreeSort } from "@/lib/tasks/free-columns";
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -52,7 +53,7 @@ export async function carriedAnswers(o: { lessonIds: string[]; teacherId: string
       select: { id: true, type: true, options: true },
     });
     for (const task of tasks) {
-      if (TYPES[task.type as TaskType]?.checkable && canRecoverLessonAnswer(task, true) &&
+      if ((isFreeSort(task.type) || TYPES[task.type as TaskType]?.checkable) && canRecoverLessonAnswer(task, true) &&
           !(task.options as { teacherOnly?: boolean } | null)?.teacherOnly) ordinary.add(task.id);
     }
   }

@@ -35,7 +35,7 @@ const rules: Partial<Record<TaskType, Rule>> = {
   wordset: "material", vocab: "material", info: "material", note: "material",
   link: "material", divider: "material",
   gap: "write", drag: "select", dropdown: "select", test: "select", tf: "select",
-  pairs: "select", columns: "select", picture: "select", sentence: "select",
+  pairs: "select", freerank: "select", freecolumns: "write", columns: "select", picture: "select", sentence: "select",
   textorder: "select", letters: "select", essay: "write", open: "write",
   record: "record", speak: "speak", errors: "write", mark: "highlight",
   transform: "write", translate: "write", dictation: "write", crossword: "write",
