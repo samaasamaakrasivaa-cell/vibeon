@@ -1,3 +1,7 @@
+import { lessonWriting } from "@/lib/class/lesson-writing";
+import { writingLock } from "@/lib/class/writing-lock";
+import { writingValues } from "@/lib/homework-writing";
+import { gapChange, typedGap } from "@/lib/tasks/gap-result";
 import { announce } from "@/lib/live/delivery";
 import { pinAccess } from "@/lib/materials/access";
 import { resetDifficulty } from "@/lib/class/difficulty-store";
@@ -285,6 +289,23 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       const carried = !assigned && task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
       const previousPayload = (prev?.payload ?? {}) as Prisma.JsonObject;
+      const gap = typedGap(task) && ["val", "checked", "tries", "hist"].includes(key);
+      const written = lessonWriting(task) && ["val", "text"].includes(key);
+      const rejected = () => NextResponse.json({ ok: false, error: "answer locked",
+        recovery: teacher ? previousPayload : publicLearnerAnswer(previousPayload) }, { status: 409 });
+      if ((gap || written) && (body.testRound ?? "0") !== testRoundToken(previousPayload)) return rejected();
+      if ((gap || written) && (prev?.status === "REVIEWED" || prev?.teacherReview || prev0?.shownToStudent)) return rejected();
+      if (written && prev) {
+        const saved = await writingLock(client, materialTeacherId,
+          { lessonInstanceId: tg.id, studentId: sid, taskId }, task, prev, assigned, generation);
+        const next = writingValues(task, { ...previousPayload, [key]: body.value });
+        if (saved.locked.some(k => saved.values[k] !== next[k])) return rejected();
+        if (isDeepStrictEqual(previousPayload[key], body.value))
+          return NextResponse.json({ ok: true, status: prev.status, hwDraft: !!previousPayload.hwDraft });
+      }
+      const gapResult = gap && (key === "val" || key === "checked")
+        ? gapChange(task, previousPayload, key, body.value, body, teacher) : null;
+      if (gap && !gapResult) return rejected();
       // A checked multiple-choice test is a committed result, not a mutable draft.
       // Old clients may still send checked=true without a snapshot; our newer client
       // sends the exact selected options in the same transaction. The pass token
@@ -318,7 +339,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         else if (rec.recording !== previousPayload.recording) return bad("stale recording");
       }
       const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null,
-        ...(testChoices ? { ans: body.testAnswers } : {}) };
+        ...gapResult, ...(testChoices ? { ans: body.testAnswers } : {}) };
       const teacherCheck = materialWriting(task) || ["essay", "open", "record", "transform", "translate"].includes(task.type)
         || (task.type === "image" && (task.options as TaskOptions | null)?.answer === true);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
@@ -381,7 +402,8 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
         speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;
       afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid, hwDraft: !!payload.hwDraft,
-        ...(test ? { testRound: testRoundToken(previousPayload) } : {}),
+        ...(test || gap || written ? { testRound: testRoundToken(previousPayload) } : {}),
+        ...(gapResult ? { gapResult } : {}),
         ...(testChoices ? { testAnswers: payload.ans } : {}),
         ...(writingChanged || transcriptChanged ? { writingChangedAt: Date.now() } : {}) }));
       const reviewer = tg.teacherId;
@@ -395,7 +417,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         const su = await db.user.findUnique({ where: { id: studentUserId }, select: { lang: true } });
         await notify({ userId: studentUserId, kind: "feedback", title: su?.lang === "EN" ? "Your teacher has checked your work" : "Преподаватель проверил твою работу", action: "review", link: `/class/${tg.id}`, dedupe: `corr:${tg.id}:${taskId}` });
       });
-      return NextResponse.json({ ok: true, status, hwDraft: !!payload.hwDraft });
+      return NextResponse.json({ ok: true, status, hwDraft: !!payload.hwDraft, gapResult });
       }, true, !teacher && (task.type === "essay" ? key === "text" && typeof body.value === "string"
         : key === "val" && body.value && typeof body.value === "object" && !Array.isArray(body.value) &&
           Object.values(body.value).every((v) => typeof v === "string")) ? { studentId: sid, task } : undefined, opened));
@@ -454,7 +476,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
           readHomeworkBatches(item.live).some((batch) => batch.taskIds.includes(taskId))))) return false;
         // The group-wide legacy reset deletes answers. Checked tests must use
         // the individual retry path, which keeps every previous pass intact.
-        if (buttonTest(task) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
+        if ((buttonTest(task) || typedGap(task) || lessonWriting(task)) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
         await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
         for (const id of ids) await resetDifficulty(tx, user.id, id, taskId);
         return true;
@@ -522,18 +544,22 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         const test = buttonTest(task);
         if (test && (Object.hasOwn(body, "testRound") || typeof p.testPass === "string") && body.testRound !== testRoundToken(p))
           return NextResponse.json({ ok: false, error: "test attempt changed", testResult: testRecoveryFields(p, teacher) }, { status: 409 });
+        const protectedTask = test || typedGap(task) || lessonWriting(task);
+        if (lessonWriting(task) && !teacher) return bad("teacher only");
+        if (protectedTask && !test && (body.testRound ?? "0") !== testRoundToken(p))
+          return NextResponse.json({ ok: false, error: "attempt changed" }, { status: 409 });
         // A published review belongs to that historical work. Do not copy
         // private review metadata into student-visible rounds or clear it.
-        if (test && ((carried?.status ?? prev0?.status) === "REVIEWED" || carried?.teacherReview || prev0?.teacherReview || prev0?.shownToStudent || prev0?.aiDraft))
+        if (protectedTask && ((carried?.status ?? prev0?.status) === "REVIEWED" || carried?.teacherReview || prev0?.teacherReview || prev0?.shownToStudent || prev0?.aiDraft))
           return NextResponse.json({ ok: false, error: "reviewed test" }, { status: 409 });
-        const KEEP = ["rounds", "gnotes", "corr", "corrSent", ...(test ? ["testPass"] : [])];
+        const KEEP = protectedTask ? ["rounds", "testPass"] : ["rounds", "gnotes", "corr", "corrSent"];
         const snap = Object.fromEntries(Object.entries(p).filter(([k]) => !KEEP.includes(k)));
         if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true, ...(test ? { testResult: testRecoveryFields(p, teacher) } : {}) });
         const priorRounds = Array.isArray(p.rounds) ? p.rounds : [];
         const allRounds = [...priorRounds, { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }];
-        const rounds = test ? allRounds : allRounds.slice(-10);
+        const rounds = protectedTask ? allRounds : allRounds.slice(-10);
         const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds,
-          ...(test ? { testPass: randomUUID() } : {}) };
+          ...(protectedTask ? { testPass: randomUUID() } : {}) };
         await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
         afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, taskRevision: body.taskRevision, generation: body.generation ?? 0, writingChangedAt: Date.now() }));
         return NextResponse.json({ ok: true, retryResult: teacher ? payload : publicLearnerAnswer(payload),

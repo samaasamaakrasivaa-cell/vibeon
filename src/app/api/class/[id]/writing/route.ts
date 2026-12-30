@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { writingLock } from "@/lib/class/writing-lock";
 import { isDeepStrictEqual } from "node:util";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -14,7 +14,7 @@ import { materialWriting } from "@/lib/tasks/image-answer";
 import { classroomHomework } from "@/lib/class/homework-template";
 import { sameAnswerScope } from "@/lib/class/lesson-answers";
 import { isAssignedHomeworkTask } from "@/lib/homework-review";
-import { readWritingWork, writingField, writingValues } from "@/lib/homework-writing";
+import { readWritingWork, writingField } from "@/lib/homework-writing";
 import { suggestWritingEdits, WritingAiError } from "@/lib/homework-writing-ai";
 import { AiError } from "@/lib/ai/gateway";
 
@@ -81,7 +81,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (action.homework) {
       if (!current.homework || !assigned || (task.templateId !== current.templateId &&
           !listed.taskIds.includes(taskId) && !listed.extraTaskIds.includes(taskId)) ||
-          !row || row.status === "REVIEWED" || row.teacherReview || !draftWriting(task, row.payload)) return null;
+          !row || row.status === "REVIEWED" || row.teacherReview || (action.type !== "read" && !draftWriting(task, row.payload))) return null;
     }
     if (!assigned && isEmptyPayload(row?.payload)) {
       row = await client.answer.findFirst({ where: {
@@ -90,13 +90,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         NOT: { payload: { equals: {} } },
       }, orderBy: { lessonInstance: { startsAt: "desc" } } });
     }
-    const values = writingValues(task, row?.payload);
-    const last = await client.aiReview.findFirst({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, input: true, final: true } });
-    const source = createHash("sha256").update(JSON.stringify([scope, action.answerScope, generation, row?.id, row?.attempts, values])).digest("hex");
-    const version = createHash("sha256").update(JSON.stringify([source, last?.id])).digest("hex");
-    const fields = (last?.input as { source?: string } | undefined)?.source === source ? last?.final : null;
-    return { values, version, fields, source };
+    return writingLock(client, teacherId, scope, task, row, assigned, generation);
   };
   if (action.type === "publish") {
     const result = await db.$transaction(async tx => {
@@ -111,7 +105,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!isDeepStrictEqual(values, Object.fromEntries(Object.entries(action.fields).map(([k, f]) => [k, f.text]))) ||
           Object.values(action.fields).some(f => f.spans.some(span => span.ai))) return reply(400);
       // Append only the teacher's explicit publication. No grade, homework write or delivery.
-      await tx.aiReview.create({ data: { ...where, input: { source }, draft: {}, model: "teacher", final: action.fields, approvedAt: new Date() } });
+      await tx.aiReview.create({ data: { ...where, input: { source, attempt: saved.attempt }, draft: {}, model: "teacher", final: action.fields, approvedAt: new Date() } });
       return reply(200);
     });
     // Notify after commit. Only the authorized read endpoint returns the annotations.

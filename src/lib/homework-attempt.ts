@@ -1,3 +1,5 @@
+import { lessonWriting } from "./class/lesson-writing";
+import { writingLock } from "./class/writing-lock";
 import { materialWriting } from "@/lib/tasks/image-answer";
 import { syncHomeworkSeries, recordHomeworkActions, type HomeworkSignal } from "./homework-evidence";
 import "server-only";
@@ -74,8 +76,10 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       work.version++;
     } else {
       const exercise = work.exercises[id];
+      const annotation = answer && lessonWriting(task) ? await writingLock(tx, user.id,
+        { lessonInstanceId: lessonId, studentId: answer.studentId, taskId: id }, task, answer, true, generation) : null;
       if (!answer || exercise?.revision || exercise?.state === "returned" ||
-          savedHomeworkDone(data, task) !== true ||
+          (savedHomeworkDone(data, task) !== true && !annotation?.locked.length) ||
           (answer.teacherReview as { ok?: boolean } | null)?.ok === false ||
           !isDeepStrictEqual(answer.payload, action.value)) return false;
       const now = new Date();
@@ -87,7 +91,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       if (priority!==current.priority && (!priorityEnabled() || examInProgress(live,id) || (await lockedAssignments(tx,[id])).size)) return false;
       const history = (work.history ??= {})[id] ??= [];
       // Keep the entire private snapshot. Only the public projection is sent to the classroom.
-      history.push({ at, answer, exercise, acceptedRows: work.acceptedRows?.[id],
+      history.push({ at, answer, exercise, lessonReviewId: annotation?.locked.length ? annotation.id : undefined, acceptedRows: work.acceptedRows?.[id],
         ...criteriaExamSnapshot(work, id),
         publication: currentWritingPublication(work, task, answer),
         speaking4: currentSpeaking4Publication(work, task, answer) ?? currentSpeaking4Publications(work, task, answer) });

@@ -20,7 +20,8 @@ import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThre
 import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../class/HomeworkReward";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
-import { useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
+import { finalGap, typedGap } from "@/lib/tasks/gap-result";
+import { PublishedSlots, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
@@ -335,6 +336,8 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
   const drag = kind === "gap" && (task.type === "drag" || o.mode === "drag");
   const ck = useChecker(o, task.id);
+  const role = useTaskRole();
+  const protectedGap = typedGap(task) && role !== "guest";
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>
@@ -353,6 +356,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const errors = gapKeys.filter(({ k, s }) => !same(val[k] ?? "", s.answers)).length;
   const ansOf = (k: string) => gapKeys.find((x) => x.k === k)?.s.answers ?? [];
   const set = (k: string, v: string) => { setVal((x) => ({ ...x, [k]: v })); if (ck.instant && v) { ck.bump(k); ck.record(k, v, same(v, ansOf(k))); } };
+  const final = (k: string) => protectedGap && finalGap(ck.hist[k], val[k], ansOf(k), !ck.instant && ck.checked);
   const recordAll = () => gapKeys.forEach(({ k, s }) => val[k] && ck.record(k, val[k], same(val[k], s.answers)));
 
   return (
@@ -415,8 +419,8 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                               {val[k] || " "}
                             </button>
                           ) : <>
-                            <AnswerInput data-revision-field={k} className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
-                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
+                            <AnswerInput readOnly={protectedGap && ((!ck.instant && ck.checked) || final(k))} data-revision-field={k} className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
+                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { if (protectedGap) { if (role === "student" && !final(k)) setVal(v => v, { gapField: k }); return; } ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
                               aria-label={`gap ${i + 1}`} />
                             {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
                             {shown && <span className="tk-ans">{s.answers[0]}</span>}
@@ -435,7 +439,10 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
           </div>
         );
       })}
-      <CheckBar ck={ck} errors={errors} total={gapKeys.length} onCheck={recordAll} onReset={() => setVal((v) => Object.fromEntries(Object.entries(v).filter(([k]) => { const g = gapKeys.find((x) => x.k === k); return g && same(v[k], g.s.answers); })))} />
+      <CheckBar ck={ck} errors={errors} total={gapKeys.length}
+        checkMeta={protectedGap ? { gapValues: val } : undefined}
+        resetMode={protectedGap && gapKeys.every(({ k }) => final(k)) ? "external" : undefined}
+        onCheck={protectedGap ? undefined : recordAll} onReset={() => !protectedGap && setVal((v) => Object.fromEntries(Object.entries(v).filter(([k]) => { const g = gapKeys.find((x) => x.k === k); return g && same(v[k], g.s.answers); })))} />
     </div>
   );
 }
@@ -1229,6 +1236,7 @@ function Pic({ im, cls = "" }: { im: TaskPhoto; cls?: string }) {
 }
 
 function WrittenSlot({ task, index }: { task: TaskData; index: number }) {
+  const locked = useContext(PublishedSlots);
   const { t } = useT();
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const key = String(index);
@@ -1239,7 +1247,7 @@ function WrittenSlot({ task, index }: { task: TaskData; index: number }) {
     <div className="mt-2 flex flex-col gap-2">
       <DifficultySlot index={index} />
       <Fixable tid={task.id} k={key} src={text} rows={6}>
-        <AnswerTextarea fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <AnswerTextarea readOnly={locked.includes(key)} fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
       </Fixable>
       <AnswerDiscussion taskId={task.id} row={key} value={text} />
@@ -1571,6 +1579,7 @@ function TaskContent({ task, teacherPreview }: { task: TaskData; teacherPreview?
 }
 
 function Open({ task }: { task: TaskData }) {
+  const locked = useContext(PublishedSlots);
   const { t } = useT();
   const p = parse("open", task.content);
   const [val, setVal] = useSlot<Record<number, string>>(task.id, "val", {});
@@ -1578,7 +1587,7 @@ function Open({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.kind === "lines" && p.items.map((q, i) => (
         <div key={i}><div className="mb-1.5"><DifficultySlot index={i} />{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
-          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea fit className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
+          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea readOnly={locked.includes(String(i))} fit className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
           <AnswerDiscussion taskId={task.id} row={String(i)} value={val[i]} /></div>
       ))}
       <span className="hint">{t("tk.teacherChecks")}</span>
@@ -1587,6 +1596,7 @@ function Open({ task }: { task: TaskData }) {
 }
 
 function Essay({ task }: { task: TaskData }) {
+  const locked = useContext(PublishedSlots);
   const { t } = useT();
   const [v, setV] = useSlot<string>(task.id, "text", "");
   const words = v.trim() ? v.trim().split(/\s+/).length : 0;
@@ -1595,7 +1605,7 @@ function Essay({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-2">
       {task.content && <Rich text={task.content} />}
       <Fixable tid={task.id} k="text" src={v} rows={6}>
-        <AnswerTextarea fit className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <AnswerTextarea readOnly={locked.includes("text")} fit className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
       </Fixable>
       <AnswerDiscussion taskId={task.id} row="text" value={v} />

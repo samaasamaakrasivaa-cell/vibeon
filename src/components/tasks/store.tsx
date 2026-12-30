@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 
 /** Общее хранилище ответов. В конструкторе его нет (состояние локальное), в классе — синхронизируется с сервером. */
 export type Answers = Record<string, Record<string, unknown>>;
-export type AnswerWriteMeta = { testAnswers?: Record<number, number[]> };
+export const PublishedSlots = createContext<readonly string[]>([]);
+export type AnswerWriteMeta = { gapValues?: Record<string, string>; gapField?: string; testAnswers?: Record<number, number[]> };
 type Store = { recordingLessonId?: string; answers: Answers; set: (taskId: string, key: string, value: unknown, meta?: AnswerWriteMeta) => void; role: "teacher" | "student" | "guest" };
 const Ctx = createContext<Store | null>(null);
 

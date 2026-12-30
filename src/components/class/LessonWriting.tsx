@@ -8,7 +8,7 @@ import { FieldEditor, PublishedWritingFeedback } from "./HomeworkWriting";
 
 type Props = {
   lessonId: string; studentId: string; taskId: string; answerScope?: AnswerScope;
-  publication?: number; signal?: number; preview?: boolean;
+  onLocked: (keys: string[]) => void; publication?: number; signal?: number; preview?: boolean;
   values: WritingValues; teacher: boolean; homework?: boolean;
 };
 type Fields = Record<string, WritingField>;
@@ -18,6 +18,11 @@ export function LessonWriting(props: Props) {
   const identity = JSON.stringify([props.homework, props.lessonId, props.studentId, props.taskId, props.answerScope, props.values]);
   const [opened, setOpened] = useState("");
   const [published, setPublished] = useState<{ identity: string; fields: Fields }>();
+  const lock = useRef(props.onLocked);
+  lock.current = props.onLocked;
+  useEffect(() => {
+    if (published) lock.current(Object.keys(published.fields).filter(k => published.fields[k].text.trim()));
+  }, [published]);
   const checked = useRef("");
   const { publication, signal, lessonId, studentId, taskId, homework, answerScope, values } = props;
   const hint = JSON.stringify([lessonId, studentId, taskId, homework, answerScope, publication, signal]);
@@ -43,7 +48,8 @@ export function LessonWriting(props: Props) {
     }, 150);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [body, empty, hint, identity, lessonId, publication, signal]);
-  return <Panel key={identity} published={published?.identity === identity ? published.fields : undefined}
+  return <Panel key={identity} published={published && Object.entries(published.fields).every(([k, f]) => !f.text.trim() || values[k] === f.text)
+    ? published.fields : undefined}
     onPublished={fields => setPublished({ identity, fields })} {...props} changed={!!opened && opened !== identity}
     onOpen={() => setOpened(identity)} />;
 }
