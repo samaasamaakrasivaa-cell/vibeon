@@ -21,7 +21,7 @@ import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../cl
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
 import { finalGap, typedGap } from "@/lib/tasks/gap-result";
-import { PublishedSlots, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
+import { PublishedSlots, useClassroomChecks, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
@@ -337,7 +337,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const drag = kind === "gap" && (task.type === "drag" || o.mode === "drag");
   const ck = useChecker(o, task.id);
   const role = useTaskRole();
-  const protectedGap = typedGap(task) && role !== "guest";
+  const protectedGap = useClassroomChecks() && typedGap(task);
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>

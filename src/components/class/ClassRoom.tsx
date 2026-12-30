@@ -2441,7 +2441,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             lang === "ru" ? "Преподавателю нужно проверить задание. Можно продолжать дальше." : "Your teacher needs to check this exercise. You can continue."}</div>}
           {!teacher && step?.action === "highlight" && <div className="small mb-2">{lang === "ru" ? "Выдели хотя бы одно слово" : "Highlight at least one word"}</div>}
           {publishedEssay ? null : gTeacher ? (
-            <AnswerProvider key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
+            <AnswerProvider classroomChecks={!!sid} key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
               onSet={(tid, k, v, meta) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v, meta); }} role="teacher">
               <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{taskWithReview}</MarkCtx.Provider>
             </AnswerProvider>
@@ -2532,7 +2532,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     return !!rect && rect.height>0 && rect.bottom>0 && rect.top<window.innerHeight;
   };
   return (
-    <AnswerProvider answers={answers} onSet={setAnswer} role={d.role} recordingLessonId={d.role === "student" && !d.preview ? d.id : undefined}>
+    <AnswerProvider classroomChecks answers={answers} onSet={setAnswer} role={d.role} recordingLessonId={d.role === "student" && !d.preview ? d.id : undefined}>
      <MarkCtx.Provider value={marks}>
       <HomeworkRewardProvider enabled={!teacher && tab === "homework"}>
       {!teacher && !d.preview && <ClassInvite key={lessonStamp} en={en} lesson={d.id} safeExit={practiceExit}
