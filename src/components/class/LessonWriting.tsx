@@ -69,6 +69,7 @@ function Panel({ published, onPublished, preview, readOnly, homework, lessonId, 
   const [busy, setBusy] = useState("");
   const empty = !Object.values(values).some(text => text.trim());
   if ((empty && !teacher) || ((preview || readOnly) && !published)) return null;
+  const answerKeys = Object.keys(values);
   const pending = fields && Object.values(fields).some(field => field.spans.some(span => span.ai));
   async function run(type: "read" | "ai" | "publish") {
     setBusy(type);
@@ -129,15 +130,15 @@ function Panel({ published, onPublished, preview, readOnly, homework, lessonId, 
     {changed && teacher && !empty && <span className="small muted">Ответ изменился. Проверьте новую версию.</span>}
     {message && <span className="small muted" role="status">{message}</span>}
     {!fields && published && <section aria-label="Опубликованные пометки">
-      {Object.entries(published).map(([key, field], i) => field.text.trim() && <div key={key}>
-        {Object.keys(published).length > 1 && <b>Ответ {i + 1}</b>}
-        <PublishedWritingFeedback original={values[key]} field={field} />
+      {answerKeys.map((key, i) => published[key]?.text.trim() && <div key={key}>
+        {answerKeys.length > 1 && <b>Ответ {i + 1}</b>}
+        <PublishedWritingFeedback original={values[key]} field={published[key]} />
       </div>)}
     </section>}
     {fields && <fieldset className="border-0 p-0 min-w-0" disabled={!!busy}>
       {teacher && <p className="small muted">Черновик виден только вам. При изменении ответа потребуется новая проверка.</p>}
       {Object.entries(fields).map(([key, field], i) => field.text.trim() && <div key={key}>
-        {Object.keys(fields).length > 1 && <b>Ответ {i + 1}</b>}
+        {answerKeys.length > 1 && <b>Ответ {i + 1}</b>}
         <FieldEditor field={field} label={`Ответ ${i + 1}`} readOnly color="orange"
           update={value => setFields({ ...fields, [key]: value })}
           accept={span => setFields({ ...fields, [key]: { ...field, spans: field.spans.map(s => s === span ? { ...s, ai: false } : s) } })} />
