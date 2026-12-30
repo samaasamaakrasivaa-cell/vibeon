@@ -133,6 +133,12 @@ module.exports = async ({ teacher: t, student: s, lessonId, taskId }) => {
     await card(t, taskId).getByText("Начато", { exact: true }).waitFor();
     const dots = card(t, taskId).locator(".tk-tries-dots[data-difficulty]");
     await dots.waitFor({ state: "visible" });
+    await dots.scrollIntoViewIfNeeded();
+    // The native popover is mounted through a portal after the trigger ref is set.
+    await t.waitForFunction(id => {
+      const button = document.querySelector("#task-" + id + " .tk-tries-dots[data-difficulty]");
+      return button?.popoverTargetElement?.matches(".hw-gap-popover");
+    }, taskId);
     await dots.click();
     await t.locator(".hw-gap-popover [data-menu-flag]").click();
     await dots.locator(".tk-flag-badge").waitFor();
