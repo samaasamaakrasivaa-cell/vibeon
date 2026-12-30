@@ -89,7 +89,11 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     await rows(S).first().dragTo(rows(S).nth(2));
     await rows(T).nth(2).getByText(ideas[0], { exact: true }).waitFor();
     assert.deepEqual((await answer()).payload.place.order, [1, 2, 0, 3, 4, 5]);
+    // Start each viewport on a settled lesson and verify the saved order
+    // before the next gesture. Resizing during a tap can suppress its click.
     await s.setViewportSize({ width: 1360, height: 900 });
+    await open(s, "lesson");
+    await rows(S).nth(2).getByText(ideas[0], { exact: true }).waitFor();
     await rows(S)
       .nth(1)
       .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -100,8 +104,12 @@ module.exports = async ({ teacher: t, student: s, lessonId }) => {
     await rows(T).nth(2).getByText(ideas[0], { exact: true }).waitFor();
     assert.deepEqual((await answer()).payload.place.order, [1, 2, 0, 3, 4, 5]);
     await s.setViewportSize({ width: 375, height: 810 });
+    await open(s, "lesson");
+    await rows(S).nth(2).getByText(ideas[0], { exact: true }).waitFor();
     assert(await S.evaluate((el) => el.scrollWidth <= el.clientWidth + 2));
-    await b(S, "Выше · " + ideas[0]).press("Enter");
+    const up = b(S, "Выше · " + ideas[0]);
+    if (await s.evaluate(() => navigator.maxTouchPoints > 0)) await up.tap();
+    else await up.press("Enter");
     await rows(T).nth(1).getByText(ideas[0], { exact: true }).waitFor();
     await s.reload();
     await rows(S).nth(1).getByText(ideas[0], { exact: true }).waitFor();
