@@ -321,7 +321,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     write: (keepalive: boolean) => Promise<unknown>;
   }>());
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">();
-  type LocalDraft = { taskId: string; key: string; value: unknown; storage: string; generation: number; rounds: number; taskRevision?: string; testRound?: string; testAnswers?: AnswerWriteMeta["testAnswers"] };
+  type LocalDraft = { taskId: string; key: string; value: unknown; storage: string; generation: number; rounds: number; taskRevision?: string; testRound?: string; gapValues?: AnswerWriteMeta["gapValues"]; gapField?: string; testAnswers?: AnswerWriteMeta["testAnswers"] };
   const [recovery, setRecovery] = useState<LocalDraft[]>([]);
   const draftPrefix = `vo:assignment:${d.me.id}:${d.homeworkLessonId ?? d.id}:${own}:`;
   const answerScopeFor = (taskId: string, sid: string): AnswerScope | undefined => {
@@ -1408,6 +1408,25 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // учитель в группе без выбранного ученика пробует задание сам — его ответы никуда не сохраняются
   const [sandbox, setSandbox] = useState<Answers>({});
   // «Сбросить ответы»: счётчик пересоздаёт задание с чистого листа
+  // Both the group teacher view and individual classroom optimistically
+  // render input. Restore only the same lesson, assignment and attempt.
+  const reconcileResult = useCallback((result: Awaited<ReturnType<typeof liveSend>>, sid: string, taskId: string,
+    key: string, value: unknown, testRound: string | undefined, scope: AnswerScope | undefined) => {
+    if ((!result.recovery && !result.gapResult) || lessonStamp !== lessonStampRef.current ||
+        !sameAnswerScope(scope, latestAnswerScope.current(taskId, sid))) return;
+    setAnsBy(all => {
+      const previous = all[sid]?.[taskId];
+      if (testRoundToken(previous) !== testRound) return all;
+      const recovered = result.recovery ?? { ...previous, ...result.gapResult,
+        ...(key === "val" && previous?.val !== value ? { val: previous?.val } : {}) };
+      return { ...all, [sid]: { ...all[sid], [taskId]: recovered } };
+    });
+    if (result.recovery) {
+      setWritingSignals(prev => ({ ...prev, [JSON.stringify([sid, taskId])]: Date.now() }));
+      router.refresh();
+    }
+  }, [lessonStamp, router]);
+
   const setAnswerFor = useCallback((sid: string, taskId: string, key: string, value: unknown, meta?: AnswerWriteMeta) => {
     const exercise = d.tasks.find(task => task.id === taskId);
     const taskRevision = builderRevision(exercise?.options);
@@ -1421,20 +1440,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const write = async (keepalive: boolean) => {
       const result = await rawSend("answer", { taskId, key, value, studentId: sid, generation, testRound, ...meta, taskRevision }, keepalive);
       if (!result.ok && result.error === "stale task") rememberStaleTask(taskId, key, value);
-      if ((result.recovery || result.gapResult) && !keepalive) {
-        setAnsBy(all => {
-          if (lessonStamp !== lessonStampRef.current || !sameAnswerScope(scope, latestAnswerScope.current(taskId, sid))) return all;
-          const previous = all[sid]?.[taskId];
-          if (testRoundToken(previous) !== testRound) return all;
-          const recovered = result.recovery ?? { ...previous, ...result.gapResult,
-            ...(key === "val" && previous?.val !== value ? { val: previous?.val } : {}) };
-          return { ...all, [sid]: { ...all[sid], [taskId]: recovered } };
-        });
-        if (result.recovery) {
-          setWritingSignals(prev => ({ ...prev, [JSON.stringify([sid, taskId])]: Date.now() }));
-          router.refresh();
-        }
-      }
+      if (!keepalive) reconcileResult(result, sid, taskId, key, value, testRound, scope);
       if (test && !result.ok && result.testResult && !keepalive) {
         // A learner may have checked this test before the teacher's group-tab
         // write reached the server. Restore the verified result, not the draft.
@@ -1457,7 +1463,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       try { return await job; }
       finally { if (testAnswerWrites.current.get(scope) === job) testAnswerWrites.current.delete(scope); }
     }, { sid, taskId });
-  }, [rawSend, queueAnswer, generationFor, d.id, d.tasks, router, rememberStaleTask, lessonStamp]);
+  }, [rawSend, queueAnswer, generationFor, d.id, d.tasks, router, rememberStaleTask, lessonStamp, reconcileResult]);
 
   // Активное время ученика над заданиями (внимание, а не только ввод):
   //  • ученик что-то делает — ввод, нажатие, выбор, прокрутка, мышь, касание; без этого 45 с — время не идёт (ушёл);
@@ -1527,20 +1533,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         ? opening.id : undefined;
       const result = await send("answer", { taskId, key, value, homework: assigned, generation, expected, shortExposure, testRound, ...meta, taskRevision }, keepalive);
       if (!result.ok && result.error === "stale task") rememberStaleTask(taskId, key, value);
-      if ((result.recovery || result.gapResult) && !keepalive) {
-        setAnsBy(all => {
-          if (lessonStamp !== lessonStampRef.current || !sameAnswerScope(capturedScope, latestAnswerScope.current(taskId, sid))) return all;
-          const previous = all[sid]?.[taskId];
-          if (testRoundToken(previous) !== testRound) return all;
-          const recovered = result.recovery ?? { ...previous, ...result.gapResult,
-            ...(key === "val" && previous?.val !== value ? { val: previous?.val } : {}) };
-          return { ...all, [sid]: { ...all[sid], [taskId]: recovered } };
-        });
-        if (result.recovery) {
-          setWritingSignals(prev => ({ ...prev, [JSON.stringify([sid, taskId])]: Date.now() }));
-          router.refresh();
-        }
-      }
+      if (!keepalive) reconcileResult(result, sid, taskId, key, value, testRound, capturedScope);
       if (test && !result.ok && result.testResult && !keepalive) {
         // Unlike a draft, the committed selection received from the server is
         // authoritative. Another tab or a deliberate retry may have won the race.
@@ -1571,7 +1564,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     };
     if (assigned) {
       const storage = draftPrefix + JSON.stringify([taskId, key, generation, (answersRef.current[sid]?.[taskId]?.rounds as unknown[])?.length ?? 0, ...(taskRevision ? [taskRevision] : [])]);
-      const snapshot = JSON.stringify({ value, ...(test ? { testRound } : {}), ...(meta?.testAnswers ? { testAnswers: meta.testAnswers } : {}) });
+      const snapshot = JSON.stringify({ value, ...(test ? { testRound } : {}), ...meta });
       try { sessionStorage.setItem(storage, snapshot); } catch { /* Keep in-memory retry and exit warning. */ }
       setSaveState("saving");
       setRecovery((items) => items.filter((item) => item.storage !== storage));
@@ -1614,7 +1607,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       pendingStudentText.current.delete(queueKey);
       queueAnswer(queueKey, text && !meta?.gapField ? KEYSTROKE_IDLE_MS : 0, write, teacher ? { sid, taskId } : undefined);
     }
-  }, [send, queueAnswer, teacher, d.id, d.preview, lessonStamp, tab, d.tasks, d.homework, draftPrefix, generationFor, refreshHomework, router, rememberStaleTask]);
+  }, [send, queueAnswer, teacher, d.id, d.preview, lessonStamp, tab, d.tasks, d.homework, draftPrefix, generationFor, refreshHomework, router, rememberStaleTask, reconcileResult]);
   useEffect(() => {
     if (teacher || d.preview) return;
     try {
@@ -1628,7 +1621,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           if (!task || !isAssignedHomeworkTask(task, d.homework) || d.managedWriting?.includes(taskId) ||
               !Number.isSafeInteger(generation) || generation < 0 || !Number.isSafeInteger(rounds) || rounds < 0 ||
               typeof key !== "string") continue;
-          const { value, testRound, testAnswers } = JSON.parse(sessionStorage.getItem(storage)!);
+          const { value, testRound, testAnswers, gapField, gapValues } = JSON.parse(sessionStorage.getItem(storage)!);
           const queueKey = JSON.stringify([d.id, own, taskId, key]);
           const generationNow = generationFor(taskId, own);
           const revisionChanged = taskRevision !== builderRevision(task.options);
@@ -1653,7 +1646,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               continue;
             }
           }
-          saved.push({ taskId, key, value, storage, generation, rounds, testRound, testAnswers, taskRevision });
+          saved.push({ taskId, key, value, storage, generation, rounds, testRound, testAnswers, gapField, gapValues, taskRevision });
         } catch { /* Ignore only the unreadable entry. */ }
       }
       if (detached && !pendingStudentText.current.size) {
@@ -2329,7 +2322,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
         );
         const taskCard = <PlanReviewCtx.Provider value={teacher && !d.preview && (!gTeacher || m) && task.type === "speak" && task.options.answer
           ? m?.instanceId ?? (inHw ? writingLessonId : d.id) : null}>
-          <PublishedSlots.Provider value={locks[lockKey] ?? []}>
+          <PublishedSlots.Provider value={[...(locks[lockKey] ?? []), ...Object.keys(publication?.feedback.fields ?? {})
+            .filter(k => publication?.feedback.fields[k]?.text && publication.values[k] === writingValues(task, answer)[k])]}>
           <WritingReviewCtx.Provider value={writing}>
           <LessonImageContext.Provider value={!inHw ? (image, className) => <LessonImage
             key={`${d.id}:${image.src}`} src={image.src} alt={image.caption ?? task.title} className={className}
@@ -2354,7 +2348,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </DifficultyContext.Provider>
           </WordSetContext.Provider>
           </LessonImageContext.Provider>
-        </WritingReviewCtx.Provider>
+          </WritingReviewCtx.Provider>
           </PublishedSlots.Provider></PlanReviewCtx.Provider>;
         const generation = generationFor(task.id, sid ?? own);
         const card0 = speaking && !teacher ? <RecordingAttemptCtx.Provider key={generation} value={{
@@ -2483,7 +2477,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {teacher && <Rounds task={task} a={answer} />}
           {sid && sid !== "_" && (!gTeacher || m) && !task.options.teacherOnly &&
             (inHw ? annotateDraft || (lessonWriting(task) && !task.archivedMaterial && !confirmedWriting(task.id) && !!(d.writingHints?.[annotationKey] || writingSignals[annotationKey])) : task.section === "lesson" && !hidden.has(task.id) && lessonWriting(task)) &&
-            <LessonWriting key={lockKey} onLocked={keys => setLocks(prev => ({ ...prev, [lockKey]: keys }))} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
+            <LessonWriting key={lockKey} readOnly={inHw && !annotateDraft} onLocked={keys => setLocks(prev => ({ ...prev, [lockKey]: keys }))} homework={inHw} lessonId={inHw ? writingLessonId : d.id} studentId={sid} taskId={task.id} teacher={teacher}
               publication={d.writingHints?.[annotationKey]} signal={writingSignals[annotationKey]} preview={d.preview}
               answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
           {teacher && criteriaWriting(task) && ((annotateDraft && writingComplete(writingValues(task, answer))) ||
@@ -2820,7 +2814,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 <div className="flex flex-wrap gap-2 items-center">
                   <b>{task.title}</b>
                   <span className="small break-all">{previousText(item.key, item.value) || (typeof item.value === "string" ? item.value : "")}</span>
-                  <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value, item.testAnswers ? { testAnswers: item.testAnswers } : undefined)}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
+                  <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value, { testAnswers: item.testAnswers, gapField: item.gapField, gapValues: item.gapValues })}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
                   <button className="btn sm plain" onClick={discard}>{lang === "ru" ? "Оставить сохранённое" : "Keep saved answer"}</button>
                 </div>
               </div>;

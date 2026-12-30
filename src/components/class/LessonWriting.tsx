@@ -8,7 +8,7 @@ import { FieldEditor, PublishedWritingFeedback } from "./HomeworkWriting";
 
 type Props = {
   lessonId: string; studentId: string; taskId: string; answerScope?: AnswerScope;
-  onLocked: (keys: string[]) => void; publication?: number; signal?: number; preview?: boolean;
+  readOnly?: boolean; onLocked: (keys: string[]) => void; publication?: number; signal?: number; preview?: boolean;
   values: WritingValues; teacher: boolean; homework?: boolean;
 };
 type Fields = Record<string, WritingField>;
@@ -54,7 +54,7 @@ export function LessonWriting(props: Props) {
     onOpen={() => setOpened(identity)} />;
 }
 
-function Panel({ published, onPublished, preview, homework, lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
+function Panel({ published, onPublished, preview, readOnly, homework, lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
   published?: Fields; onPublished: (fields: Fields) => void;
   changed: boolean; onOpen: () => void;
 }) {
@@ -63,7 +63,7 @@ function Panel({ published, onPublished, preview, homework, lessonId, studentId,
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const empty = !Object.values(values).some(text => text.trim());
-  if ((empty && !teacher) || (preview && !published)) return null;
+  if ((empty && !teacher) || ((preview || readOnly) && !published)) return null;
   const pending = fields && Object.values(fields).some(field => field.spans.some(span => span.ai));
   async function run(type: "read" | "ai" | "publish") {
     setBusy(type);
@@ -110,11 +110,12 @@ function Panel({ published, onPublished, preview, homework, lessonId, studentId,
   }
 
   return <div className="mt-3 flex flex-col gap-2">
-    {homework && teacher && <p className="m-0 small muted">Ответ ещё в работе. Пометки относятся к этому тексту. Ученик может продолжать писать.</p>}
+    {published && !teacher && <p className="m-0 small muted">Проверенный ответ сохранён. Для новой попытки обратись к преподавателю.</p>}
+    {teacher && !readOnly && !empty && <p className="m-0 small muted">После отправки пометок заполненные поля станут доступны только для чтения. Пустые поля можно будет заполнить.</p>}
     <div className="flex flex-wrap gap-2 items-center">
-      {teacher && <button className="btn tinted sm" type="button" disabled={empty || !!busy} onClick={() => void run("ai")}>
+      {teacher && !readOnly && <button className="btn tinted sm" type="button" disabled={empty || !!busy} onClick={() => void run("ai")}>
         <Icon name="spark" size="sm" />{busy === "ai" ? "Проверяем…" : "Проверить с ИИ"}</button>}
-      {empty ? <span className="small muted">Ждём ответ ученика</span> : !fields && (teacher || !published) &&
+      {empty ? <span className="small muted">Ждём ответ ученика</span> : !readOnly && !fields && (teacher || !published) &&
         <button className="btn plain sm" type="button" disabled={!!busy} onClick={() => void run("read")}>
           {teacher ? "Проверить вручную" : "Пометки учителя"}</button>}
       {fields && <button className="btn plain sm" type="button" disabled={!!busy}

@@ -1,6 +1,6 @@
 import { lessonWriting } from "@/lib/class/lesson-writing";
 import { writingLock } from "@/lib/class/writing-lock";
-import { writingValues } from "@/lib/homework-writing";
+import { currentEge38Publications } from "@/lib/homework-writing-publication";
 import { gapChange, typedGap } from "@/lib/tasks/gap-result";
 import { announce } from "@/lib/live/delivery";
 import { pinAccess } from "@/lib/materials/access";
@@ -34,7 +34,7 @@ import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
-import { readWritingWork, unfinishedReview, writingLiveKey, writtenExercise } from "@/lib/homework-writing";
+import { writingValues, readWritingWork, unfinishedReview, writingLiveKey, writtenExercise } from "@/lib/homework-writing";
 import { editPersonalMessage } from "@/lib/chat/edit-personal";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
@@ -296,16 +296,21 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       if ((gap || written) && (body.testRound ?? "0") !== testRoundToken(previousPayload)) return rejected();
       if ((gap || written) && (prev?.status === "REVIEWED" || prev?.teacherReview || prev0?.shownToStudent)) return rejected();
       if (written && prev) {
+        const work = readWritingWork(current.live);
         const saved = await writingLock(client, materialTeacherId,
-          { lessonInstanceId: tg.id, studentId: sid, taskId }, task, prev, assigned, generation);
+          { lessonInstanceId: tg.id, studentId: sid, taskId }, task, prev, assigned, generation, work.exercises[taskId]?.attempts?.length ?? 0);
         const next = writingValues(task, { ...previousPayload, [key]: body.value });
-        if (saved.locked.some(k => saved.values[k] !== next[k])) return rejected();
+        const criteria = Object.keys(currentEge38Publications(work, task, prev0 ?? undefined));
+        if ([...saved.locked, ...criteria].some(k => saved.values[k] !== next[k])) return rejected();
         if (isDeepStrictEqual(previousPayload[key], body.value))
           return NextResponse.json({ ok: true, status: prev.status, hwDraft: !!previousPayload.hwDraft });
       }
-      const gapResult = gap && (key === "val" || key === "checked")
+      const checkedGap = gap && (key === "val" || key === "checked")
         ? gapChange(task, previousPayload, key, body.value, body, teacher) : null;
-      if (gap && !gapResult) return rejected();
+      if (gap && !checkedGap) return rejected();
+      // Reject delayed autosaves and repeated Check requests across Reset mistakes.
+      const gapResult = checkedGap && key === "checked" && body.value === false
+        ? { ...checkedGap, testPass: randomUUID() } : checkedGap;
       // A checked multiple-choice test is a committed result, not a mutable draft.
       // Old clients may still send checked=true without a snapshot; our newer client
       // sends the exact selected options in the same transaction. The pass token
@@ -552,15 +557,17 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         // private review metadata into student-visible rounds or clear it.
         if (protectedTask && ((carried?.status ?? prev0?.status) === "REVIEWED" || carried?.teacherReview || prev0?.teacherReview || prev0?.shownToStudent || prev0?.aiDraft))
           return NextResponse.json({ ok: false, error: "reviewed test" }, { status: 409 });
-        const KEEP = protectedTask ? ["rounds", "testPass"] : ["rounds", "gnotes", "corr", "corrSent"];
+        const annotation = lessonWriting(task) ? await writingLock(client, materialTeacherId,
+          { lessonInstanceId: tg.id, studentId: sid, taskId }, task, prev, false, body.generation ?? 0, 0) : null;
+        const KEEP = protectedTask ? (test ? ["rounds", "testPass"] : ["rounds"]) : ["rounds", "gnotes", "corr", "corrSent"];
         const snap = Object.fromEntries(Object.entries(p).filter(([k]) => !KEEP.includes(k)));
         if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true, ...(test ? { testResult: testRecoveryFields(p, teacher) } : {}) });
         const priorRounds = Array.isArray(p.rounds) ? p.rounds : [];
-        const allRounds = [...priorRounds, { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }];
+        const allRounds = [...priorRounds, { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap, ...(annotation?.locked.length ? { lessonReviewId: annotation.id } : {}) }];
         const rounds = protectedTask ? allRounds : allRounds.slice(-10);
         const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds,
           ...(protectedTask ? { testPass: randomUUID() } : {}) };
-        await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
+        await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", ...(lessonWriting(task) ? { attempts: { increment: 1 } } : {}), teacherReview: Prisma.DbNull, shownToStudent: false } });
         afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, taskRevision: body.taskRevision, generation: body.generation ?? 0, writingChangedAt: Date.now() }));
         return NextResponse.json({ ok: true, retryResult: teacher ? payload : publicLearnerAnswer(payload),
           ...(test ? { testResult: testRecoveryFields(payload, teacher) } : {}) });

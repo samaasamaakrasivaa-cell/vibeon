@@ -77,7 +77,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
     } else {
       const exercise = work.exercises[id];
       const annotation = answer && lessonWriting(task) ? await writingLock(tx, user.id,
-        { lessonInstanceId: lessonId, studentId: answer.studentId, taskId: id }, task, answer, true, generation) : null;
+        { lessonInstanceId: lessonId, studentId: answer.studentId, taskId: id }, task, answer, true, generation, exercise?.attempts?.length ?? 0) : null;
       if (!answer || exercise?.revision || exercise?.state === "returned" ||
           (savedHomeworkDone(data, task) !== true && !annotation?.locked.length) ||
           (answer.teacherReview as { ok?: boolean } | null)?.ok === false ||

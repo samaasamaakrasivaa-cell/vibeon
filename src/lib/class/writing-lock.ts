@@ -12,12 +12,12 @@ const digest = (data: unknown) => createHash("sha256").update(JSON.stringify(dat
 // Keep the original source hash readable. New publications also bind the
 // attempt independently of empty slots, so completing B cannot unlock A.
 export async function writingLock(tx: Prisma.TransactionClient, teacherId: string,
-  scope: Scope, task: Task, row: Row | null, assigned: boolean, generation: number) {
+  scope: Scope, task: Task, row: Row | null, assigned: boolean, generation: number, revisions: number) {
   const values = writingValues(task, row?.payload);
   const revision = builderRevision(task.options) ?? null;
   const answerScope = { revision, generation: assigned ? generation : 0, assigned };
   const round = testRoundToken(row?.payload as Record<string, unknown>);
-  const attempt = digest([scope, revision, generation, round]);
+  const attempt = digest([scope, revision, generation, round, revisions]);
   const source = digest([scope, answerScope, generation, row?.id, row?.attempts, values]);
   const last = await tx.aiReview.findFirst({
     where: { ...scope, teacherId, taskType: "lesson_writing", status: "published" },
@@ -27,7 +27,12 @@ export async function writingLock(tx: Prisma.TransactionClient, teacherId: strin
   const input = last?.input as { source?: string; attempt?: string } | undefined;
   const version = digest([source, attempt, last?.id]);
   const saved = last?.final as Record<string, WritingField> | null;
-  const matches = input?.attempt ? input.attempt === attempt : input?.source === source;
+  // Legacy publications were bound to the full values object. Verify their
+  // exact original hash even after an originally blank neighbour is filled.
+  const original = Object.fromEntries(Object.keys(values).map(k => [k, saved?.[k]?.text]));
+  const originalSource = digest([scope, answerScope, generation, row?.id, row?.attempts, original]);
+  const matches = input?.attempt ? input.attempt === attempt :
+    input?.source === source || input?.source === originalSource;
   const fields = matches && saved ? Object.fromEntries(Object.entries(saved)
     .filter(([key, field]) => field.text === values[key])) : null;
   const locked = Object.keys(fields ?? {}).filter(key => values[key]?.trim());

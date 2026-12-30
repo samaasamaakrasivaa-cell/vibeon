@@ -350,7 +350,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const gapNumbers = new Map(gapKeys.map(({ k }, index) => [k, index + 1]));
   const markOf = (k: string, s: Extract<Seg, { t: "gap" }>): Mark => {
     const v = val[k];
-    if (!v || (!ck.checked && !(revisionMatch(k, v) && same(v, s.answers)))) return undefined;
+    if (!v || (!ck.checked && !final(k) && !(revisionMatch(k, v) && same(v, s.answers)))) return undefined;
     return same(v, s.answers) ? "ok" : "bad";
   };
   const errors = gapKeys.filter(({ k, s }) => !same(val[k] ?? "", s.answers)).length;

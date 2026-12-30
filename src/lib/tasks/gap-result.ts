@@ -37,6 +37,10 @@ export function gapChange(task: Task, previous: Record<string, unknown>, key: st
   let remaining = false;
   for (const [k, choices] of answers) {
     const v = val[k] ?? "";
+    if (reset && old[k]?.trim() && !hist[k]?.length) {
+      hist[k] = [{ v: old[k], ok: same(old[k], choices) }];
+      tries[k] = Math.max(1, tries[k] ?? 0);
+    }
     const locked = finalGap(hist[k], old[k], choices, checked);
     if ((locked || checked || reset) && v !== (old[k] ?? "")) return null;
     if (locked) continue;

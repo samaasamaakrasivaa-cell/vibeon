@@ -90,9 +90,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         NOT: { payload: { equals: {} } },
       }, orderBy: { lessonInstance: { startsAt: "desc" } } });
     }
-    return writingLock(client, teacherId, scope, task, row, assigned, generation);
+    const publication = await writingLock(client, teacherId, scope, task, row, assigned, generation,
+      readWritingWork(current.live).exercises[task.id]?.attempts?.length ?? 0);
+    if (action.homework && !draftWriting(task, row?.payload) && !publication.locked.length) return null;
+    return publication;
   };
   if (action.type === "publish") {
+    let created = false;
     const result = await db.$transaction(async tx => {
       // Same lock order as class input. Concurrent edits and other teacher tabs must not overwrite this review.
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${member.id}, ${access.host.id}) ORDER BY id FOR UPDATE`;
@@ -104,12 +108,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!Object.values(values).some(text => text.trim())) return reply(422);
       if (!isDeepStrictEqual(values, Object.fromEntries(Object.entries(action.fields).map(([k, f]) => [k, f.text]))) ||
           Object.values(action.fields).some(f => f.spans.some(span => span.ai))) return reply(400);
+      if (isDeepStrictEqual(saved.fields, action.fields)) return reply(200, { unchanged: true });
       // Append only the teacher's explicit publication. No grade, homework write or delivery.
       await tx.aiReview.create({ data: { ...where, input: { source, attempt: saved.attempt }, draft: {}, model: "teacher", final: action.fields, approvedAt: new Date() } });
+      created = true;
       return reply(200);
     });
     // Notify after commit. Only the authorized read endpoint returns the annotations.
-    if (result.ok) publish("class:" + access.host.id, "writingPublished", { sid: studentId, taskId });
+    if (created && result.ok) publish("class:" + access.host.id, "writingPublished", { sid: studentId, taskId });
     return result;
   }
   const saved = await snapshot(db);
