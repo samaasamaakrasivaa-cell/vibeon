@@ -330,6 +330,10 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       const checkedGap = gap && (key === "val" || key === "checked")
         ? gapChange(task, previousPayload, key, body.value, body, teacher) : null;
       if (gap && !checkedGap) return rejected();
+      // A late duplicate Check or identical autosave must not replace a
+      // pre-atomic snapshot with two empty attempt maps or change its status.
+      if (checkedGap && previousPayload.checked === true && checkedGap.checked)
+        return NextResponse.json({ ok: true, status: prev?.status });
       // Reject delayed autosaves and repeated Check requests across Reset mistakes.
       const gapResult = checkedGap && key === "checked" && body.value === false
         ? { ...checkedGap, testPass: randomUUID() } : checkedGap;

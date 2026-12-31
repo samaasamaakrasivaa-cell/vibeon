@@ -207,6 +207,18 @@ function locationScrollKey(lesson: string, tab: ClassTab, rubricId: string | nul
   return `${lesson}:${tab}:${tab === "lesson" ? rubricId ?? "" : ""}`;
 }
 
+// Pending checks must not look like a saved pre-atomic gap result before
+// the server sends the actual history. Never replace an existing history.
+function optimisticAnswer(sid: string, taskId: string, key: string, value: unknown,
+  meta: AnswerWriteMeta | undefined, gap: boolean) {
+  return (all: Record<string, Answers>) => {
+    const a = all[sid] ?? {};
+    const pending = gap && key === "checked" && value === true ? { hist: a[taskId]?.hist ?? {} } : {};
+    return { ...all, [sid]: { ...a, [taskId]: { ...a[taskId], [key]: value, ...pending,
+      ...(meta?.testAnswers ? { ans: meta.testAnswers } : {}) } } };
+  };
+}
+
 export function ClassRoom({ d }: { d: ClassData }) {
   const { t, lang } = useT();
   const { notice: wordSavedNotice, showWordSaved } = useWordSavedNotice();
@@ -1439,7 +1451,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const testRound = test ? testRoundToken(answersRef.current[sid]?.[taskId]) : undefined;
     const generation = generationFor(taskId, sid);
     const scope = latestAnswerScope.current(taskId, sid);
-    setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value, ...(meta?.testAnswers ? { ans: meta.testAnswers } : {}) } } }; });
+    setAnsBy(optimisticAnswer(sid, taskId, key, value, meta, gap));
     const write = async (keepalive: boolean) => {
       const result = await rawSend("answer", { taskId, key, value, studentId: sid, generation, testRound, ...meta, taskRevision }, keepalive);
       if (!result.ok && result.error === "stale task") rememberStaleTask(taskId, key, value);
@@ -1520,7 +1532,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const test = closed || gap || (exercise && lessonWriting(exercise) && ["text", "val"].includes(key)) ||
       buttonTest(exercise) && ["ans", "checked"].includes(key);
     const testRound = test ? testRoundToken(answersRef.current[sid]?.[taskId]) : undefined;
-    setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value, ...(meta?.testAnswers ? { ans: meta.testAnswers } : {}) } } }; });
+    setAnsBy(optimisticAnswer(sid, taskId, key, value, meta, gap));
     const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix" || key === "rec" || key.startsWith("wordExample:"));
     const queueKey = teacher ? sid + taskId + key : JSON.stringify([d.id, sid, taskId, key]);
     const assigned = !teacher && !d.preview && d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, d.homework));

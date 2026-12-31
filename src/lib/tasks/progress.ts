@@ -3,7 +3,7 @@
 import { materialWriting } from "@/lib/tasks/image-answer";
 import { hasHighlight, requiredHighlight } from "./homework-shape";
 import type { TaskOptions, TaskType } from "./catalog";
-import { typedGap, typedGapMatches } from "./gap-result";
+import { legacyGapCheck, typedGap, typedGapMatches } from "./gap-result";
 import { buildCrossword, dictationGrade, parse, same, type Seg } from "./parse";
 
 export type Step = "ok" | "bad" | "todo" | "done";
@@ -44,12 +44,13 @@ function rawProgress(task: { id: string; type: TaskType; content: string; option
     case "gap": case "drag": case "dropdown": {
       if (p.kind !== "gaps") return null;
       const val = rec<string>(ans.val), out: Step[] = [];
+      const legacy = legacyGapCheck(task, ans);
       const history = rec<{ v: string; ok: boolean }[]>(ans.hist);
       p.lines.forEach((l, li) => l.forEach((s, si) => {
         if (s.t !== "gap") return;
         const k = `${li}:${si}`, v = val[k];
         if (!filled(v)) return out.push("todo");
-        const ok = typedGap(task) ? typedGapMatches(v, s.answers, history[k]?.at(-1)) : same(v, s.answers);
+        const ok = typedGap(task) ? typedGapMatches(v, s.answers, history[k]?.at(-1), legacy) : same(v, s.answers);
         out.push(ok ? "ok" : "bad");
       }));
       return out;

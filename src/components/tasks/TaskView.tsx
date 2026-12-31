@@ -21,7 +21,7 @@ import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../cl
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
 import { closedSnapshot } from "@/lib/tasks/closed-result";
-import { finalGap, typedGap, typedGapMatches } from "@/lib/tasks/gap-result";
+import { finalGap, legacyGapCheck, typedGap, typedGapMatches } from "@/lib/tasks/gap-result";
 import { PublishedSlots, useTaskAnswer, useClassroomChecks, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
@@ -343,8 +343,10 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const role = useTaskRole();
   const typed = typedGap(task);
   const protectedGap = useClassroomChecks() && typed;
+  const saved = useTaskAnswer(task.id);
+  const legacy = protectedGap && legacyGapCheck(task, saved);
   const matches = (k: string, value: string, answers: string[]) =>
-    typed ? typedGapMatches(value, answers, ck.hist[k]?.at(-1)) : same(value, answers);
+    typed ? typedGapMatches(value, answers, ck.hist[k]?.at(-1), legacy) : same(value, answers);
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>
@@ -363,7 +365,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const errors = gapKeys.filter(({ k, s }) => !matches(k, val[k] ?? "", s.answers)).length;
   const ansOf = (k: string) => gapKeys.find((x) => x.k === k)?.s.answers ?? [];
   const set = (k: string, v: string) => { setVal((x) => ({ ...x, [k]: v })); if (ck.instant && v) { ck.bump(k); ck.record(k, v, same(v, ansOf(k))); } };
-  const final = (k: string) => protectedGap && finalGap(ck.hist[k], val[k], ansOf(k), !ck.instant && ck.checked);
+  const final = (k: string) => protectedGap && finalGap(ck.hist[k], val[k], ansOf(k), !ck.instant && ck.checked, legacy);
   const recordAll = () => gapKeys.forEach(({ k, s }) => val[k] && ck.record(k, val[k], matches(k, val[k], s.answers)));
 
   return (

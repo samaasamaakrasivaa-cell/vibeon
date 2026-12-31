@@ -25,3 +25,26 @@ const instant = { ...task, options: { checkMode: "instant" } };
 const blur = gapChange(instant, {}, "val", val, { gapField: "0:0" }, false)!;
 assert.deepEqual(blur.hist["0:0"], [{ v: ".", ok: false }]);
 assert(!finalGap(blur.hist["0:0"], ".", ["—"], false));
+
+// Pre-atomic Check: checked persisted, the separate history request was lost.
+const savedCheck = { checked: true, val };
+assert.deepEqual(progressOf(task, savedCheck), ["ok", "ok"]);
+assert.equal(gapChange(task, savedCheck, "checked", false, {}, false), null);
+assert.equal(gapChange(task, savedCheck, "val", {}, {}, false), null);
+for (const extra of [{ hist: {} }, { tries: {} }, { testPass: "new" }, { hist: first.hist }]) {
+  assert.deepEqual(progressOf(task, { ...savedCheck, ...extra }), ["bad", "ok"]);
+}
+for (const [input, step] of [["", "todo"], ["  ", "todo"], ["0", "bad"], ["word", "bad"]]) {
+  assert.deepEqual(progressOf(task, { checked: true, val: { ...val, "0:0": input } }), [step, "ok"]);
+}
+const mixed = { checked: true, val: { ...val, "0:2": "wrong" } };
+const reset = gapChange(task, mixed, "checked", false, {}, false)!;
+assert.deepEqual(reset.val, { "0:0": "." });
+assert.deepEqual(reset.hist["0:0"], [{ v: ".", ok: true }]);
+assert.equal(gapChange(task, reset, "val", {}, {}, false), null);
+const restored = gapChange(task, reset, "checked", true, { gapValues: val }, false)!;
+assert.deepEqual(progressOf(task, restored), ["ok", "ok"]);
+const fresh = gapChange(task, { val }, "checked", true, {}, false)!;
+assert.deepEqual(fresh.hist["0:0"], [{ v: ".", ok: false }]);
+assert.deepEqual(progressOf(task, fresh), ["bad", "ok"]);
+assert.deepEqual(progressOf({ ...task, options: { checkMode: "instant" } }, savedCheck), ["bad", "ok"]);

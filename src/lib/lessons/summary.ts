@@ -9,7 +9,7 @@ import { modelsFor } from "../ai/models";
 import { prompt } from "../ai/prompts";
 import { runJson } from "../ai/route-core";
 import { parse, same, dictationGrade, type Seg } from "../tasks/parse";
-import { typedGap, typedGapMatches } from "../tasks/gap-result";
+import { legacyGapCheck, typedGap, typedGapMatches } from "../tasks/gap-result";
 import { progressOf } from "../tasks/progress";
 import type { TaskOptions, TaskType } from "../tasks/catalog";
 import { FORMAT_WEIGHT, topicLabel, type TaskTags } from "../tasks/tags";
@@ -37,12 +37,13 @@ export function itemsOf(task: { type: string; content: string; options: TaskOpti
   };
   const out: Item[] = [];
   if ((type === "gap" || type === "drag" || type === "dropdown") && p.kind === "gaps") {
+    const legacy = legacyGapCheck(task, a);
     const val = rec<string>(a.val); let idx = 0;
     p.lines.forEach((l, li) => l.forEach((s, si) => {
       if (s.t !== "gap") return;
       const k = `${li}:${si}`, v = val[k], i = idx++;
       if (!filled(v)) return;
-      const ok = typedGap(task) ? typedGapMatches(v, s.answers, hist[k]?.at(-1)) : same(v, s.answers);
+      const ok = typedGap(task) ? typedGapMatches(v, s.answers, hist[k]?.at(-1), legacy) : same(v, s.answers);
       const ctx = l.map((x, j) => (x.t === "text" ? x.v : j === si ? "___" : (x as Extract<Seg, { t: "gap" }>).answers[0] ?? "")).join("").trim();
       out.push({ key: k, idx: i, ok, firstOk: first(k, ok, s.answers), typed: type === "gap" && !s.options?.length, ctx, expected: s.answers.join(" / "), given: String(v) });
     }));
