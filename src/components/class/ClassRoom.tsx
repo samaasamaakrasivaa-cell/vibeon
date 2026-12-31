@@ -78,7 +78,7 @@ import { type RoomState, usePinnedLesson } from "./usePinnedLesson";
 import { draftWriting, lessonWriting } from "@/lib/class/lesson-writing";
 import { PublishedSlots } from "../tasks/store";
 import { closedKeys } from "@/lib/tasks/closed-result";
-import { typedGap } from "@/lib/tasks/gap-result";
+import { currentGapRule, typedGap } from "@/lib/tasks/gap-result";
 import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
@@ -208,12 +208,12 @@ function locationScrollKey(lesson: string, tab: ClassTab, rubricId: string | nul
 }
 
 // Pending checks must not look like a saved pre-atomic gap result before
-// the server sends the actual history. Never replace an existing history.
+// the server sends the actual result. Retain any credits from a partial reset.
 function optimisticAnswer(sid: string, taskId: string, key: string, value: unknown,
   meta: AnswerWriteMeta | undefined, gap: boolean) {
   return (all: Record<string, Answers>) => {
     const a = all[sid] ?? {};
-    const pending = gap && key === "checked" && value === true ? { hist: a[taskId]?.hist ?? {} } : {};
+    const pending = gap && key === "checked" && value === true ? { gapRule: a[taskId]?.gapRule ?? currentGapRule } : {};
     return { ...all, [sid]: { ...a, [taskId]: { ...a[taskId], [key]: value, ...pending,
       ...(meta?.testAnswers ? { ans: meta.testAnswers } : {}) } } };
   };
@@ -2097,7 +2097,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const title = [ms ? t("cls.hwTimeT", { t: fmtMin(ms) }) : t("cls.hwTimeNone"), tm?.[0] && tm[0] >= 30_000 ? t("cls.hwTimeLesson", { t: fmtMin(tm[0]) }) : "", quick ? t("cls.hwQuick") : ""].filter(Boolean).join(" · ");
     return <span key="hwt" className={`hwtime ${ms ? "" : "none"} ${quick ? "quick" : ""}`} title={title} aria-label={title}><Icon name="clock" size="sm" />{ms ? (ms < 60_000 ? "<1 мин" : fmtMin(ms)) : "—"}</span>;
   };
-  const STUDENT_KEYS = (a: Record<string, unknown> | undefined) => !!a && Object.keys(a).some((k) => !["gnotes", "corr", "corrSent", "rounds", "hist", "tries", "worked", "testPass"].includes(k));
+  const STUDENT_KEYS = (a: Record<string, unknown> | undefined) => !!a && Object.keys(a).some((k) => !["gnotes", "corr", "corrSent", "rounds", "hist", "tries", "worked", "testPass", "gapRule"].includes(k));
   // с ошибками: после проверки есть неверные/пустые строки — или по пути были неверные попытки (красные точки), даже если потом исправлено
   const hasErr = (task: CTask, a: Record<string, unknown> | undefined) => { if (!STUDENT_KEYS(a)) return false; if (hadWrongTry(task, a)) return true; if (!isFinal(task, a)) return false; const st = progressOf(task, a); return !!st && st.some((x) => x === "bad" || (x === "todo" && checkedHomework(task, a))); };
   const ansOf = (task: CTask) => ((gTeacher ? ansBy[sidFor(task) ?? ""] : answers)?.[task.id]) as Record<string, unknown> | undefined;

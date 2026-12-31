@@ -10,26 +10,37 @@ export const typedGap = (task?: Pick<Task, "type" | "options"> | null) =>
 // A standalone dash explicitly means "no article". General sentence
 // normalization strips it, making any punctuation (even ".") look correct.
 const article = (answer: string) => /^[-‐–—]$/.test(answer.trim());
-// Before atomic Check, "checked" and "hist" travelled separately. A saved
-// Check could outlive the history request. Every new check persists both
-// maps (even when empty), and a new pass has its own server token.
-export function legacyGapCheck(task: Pick<Task, "type" | "options">, saved?: Record<string, unknown>) {
-  return typedGap(task) && (task.options as TaskOptions | null)?.checkMode !== "instant" &&
-    saved?.checked === true && !!saved.val && typeof saved.val === "object" && !Array.isArray(saved.val) &&
-    !["hist", "tries", "testPass"].some(key => Object.hasOwn(saved, key));
+// Button checks on main saved the value, Check and history independently.
+// Only the saved Check + value determined the grade. History can be stale.
+// New checks carry a server-owned version. Resetting another mistake keeps
+// only the exact legacy credits whose grade would otherwise change.
+type GapRule = { version: 2; preserved?: Values };
+export const currentGapRule: GapRule = { version: 2 };
+
+export function legacyGapCheck(task: Pick<Task, "type" | "options">, saved: Record<string, unknown> | undefined, key: string) {
+  if (!typedGap(task) || !saved) return false;
+  const value = (saved.val as Values | undefined)?.[key];
+  if (typeof value !== "string" || !value.trim()) return false;
+  if ((task.options as TaskOptions | null)?.checkMode === "instant") {
+    // Instant checks have no button snapshot. Only an explicit matching
+    // credit can preserve a previously accepted value.
+    const last = (saved.hist as Record<string, Try[]> | undefined)?.[key]?.at(-1);
+    return last?.ok === true && last.v === value;
+  }
+  const rule = saved.gapRule as GapRule | undefined;
+  if (rule?.version === 2) return rule.preserved?.[key] === value;
+  return !Object.hasOwn(saved, "gapRule") && !Object.hasOwn(saved, "testPass") && saved.checked === true;
 }
 
-export function typedGapMatches(value: string, answers: string[], last?: { v?: unknown; ok?: boolean }, legacy = false) {
+export function typedGapMatches(value: string, answers: string[], legacy = false) {
   if (!value.trim()) return false;
-  if (!answers.some(article)) return same(value, answers);
-  // Keep previously credited attempts intact. Never use this exception for a new check.
-  if (legacy || (last?.ok && last.v === value)) return same(value, answers);
+  if (legacy || !answers.some(article)) return same(value, answers);
   return article(value) || same(value, answers.filter(a => !article(a)));
 }
 
 export function finalGap(history: Try[] | undefined, value: string, answers: string[], checked: boolean, legacy = false) {
   return !!value?.trim() && ((history?.length ?? 0) >= 3 ||
-    ((checked || history?.at(-1)?.v === value) && typedGapMatches(value, answers, history?.at(-1), legacy)));
+    ((legacy || checked || history?.at(-1)?.v === value) && typedGapMatches(value, answers, legacy)));
 }
 
 // Only the server records attempts. A blur (instant) or Check (button)
@@ -47,7 +58,7 @@ export function gapChange(task: Task, previous: Record<string, unknown>, key: st
   const hist = { ...previous.hist as Record<string, Try[]> };
   const tries = { ...previous.tries as Record<string, number> };
   const checked = previous.checked === true;
-  const legacy = legacyGapCheck(task, previous);
+  const preserved: Values = {};
   const reset = key === "checked" && value === false;
   if (key === "checked" && (instant || teacher || typeof value !== "boolean")) return null;
   const candidate = key === "val" ? value : meta.gapValues ?? old;
@@ -58,8 +69,11 @@ export function gapChange(task: Task, previous: Record<string, unknown>, key: st
   let remaining = false;
   for (const [k, choices] of answers) {
     const v = val[k] ?? "";
+    const legacy = legacyGapCheck(task, previous, k);
+    if (legacy && !instant && typedGapMatches(old[k], choices, true) && !typedGapMatches(old[k], choices))
+      preserved[k] = old[k];
     if (reset && old[k]?.trim() && !hist[k]?.length) {
-      hist[k] = [{ v: old[k], ok: typedGapMatches(old[k], choices, undefined, legacy) }];
+      hist[k] = [{ v: old[k], ok: typedGapMatches(old[k], choices, legacy) }];
       tries[k] = Math.max(1, tries[k] ?? 0);
     }
     const locked = finalGap(hist[k], old[k], choices, checked, legacy);
@@ -76,5 +90,6 @@ export function gapChange(task: Task, previous: Record<string, unknown>, key: st
     }
   }
   if (reset && (!checked || !remaining)) return null;
-  return { val, hist, tries, checked: key === "checked" ? value === true : checked };
+  const gapRule = Object.keys(preserved).length ? { ...currentGapRule, preserved } : currentGapRule;
+  return { val, hist, tries, gapRule, checked: key === "checked" ? value === true : checked };
 }

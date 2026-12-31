@@ -7,7 +7,7 @@ import { isHomeworkArrow } from "../homework-arrow";
 
 export type AnswerMap = Record<string, Record<string, unknown>>;
 
-const META = new Set(["gnotes", "corr", "corrSent", "worked", "rounds", "checked", "tries", "hist", "testPass"]);
+const META = new Set(["gnotes", "corr", "corrSent", "worked", "rounds", "checked", "tries", "hist", "gapRule", "testPass"]);
 
 function scoreValue(v: unknown): number {
   if (typeof v === "string") return v.trim() ? v.trim().length : 0;
@@ -71,7 +71,7 @@ export type LearnerAnswerSnapshot = { answers: AnswerMap; scopes: Record<string,
 
 const LEARNER_FIELDS = new Set(["ans", "built", "cell", "checked", "corrSent", "fix", "found", "gnotes", "hist",
   "hwDraft", "link", "miss", "ord", "place", "rec", "recording", "sel", "text", "tries", "val", "talk", "talkFinished",
-  "worked", "testPass", "rounds", "revisionMatches"]);
+  "worked", "testPass", "gapRule", "rounds", "revisionMatches"]);
 export function publicLearnerAnswer(payload: Record<string, unknown>): Record<string, unknown> {
   const out = Object.fromEntries(Object.entries(payload).filter(([key]) =>
     LEARNER_FIELDS.has(key) || /^wordExample:\d+$/.test(key)));

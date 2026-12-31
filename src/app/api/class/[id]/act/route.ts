@@ -378,7 +378,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
-      if (key === "talkFinished" || key === "rounds" || key === "recording" || key === "hwDraft" || key === "testPass") return bad(key);
+      if (key === "talkFinished" || key === "rounds" || key === "recording" || key === "hwDraft" || key === "testPass" || key === "gapRule") return bad(key);
       const teacherNote = ["gnotes", "corr", "corrSent", "worked"].includes(key);
       const explicit = assigned && submissionRequired(task.type, task.options) && !teacherNote && !teacher;
       const speechAnswerEdit = explicit && key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk));
