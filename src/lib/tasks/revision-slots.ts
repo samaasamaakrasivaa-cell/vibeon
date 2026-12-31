@@ -1,3 +1,4 @@
+import { typedGap, typedGapMatches } from "./gap-result";
 import { parse, same } from "./parse";
 import type { TaskType } from "./catalog";
 
@@ -131,7 +132,7 @@ export function revisionSlots(old: Card, next: Card) {
         correct = signature(selected.sort()) === signature(t.key);
       } else {
         if (typeof value !== "string" || (t.options && !t.options.includes(value))) continue;
-        correct = same(value, t.key);
+        correct = typedGap(next) ? typedGapMatches(value, t.key) : same(value, t.key);
       }
       if (changed && !correct && clear.includes(number)) continue;
       out[t.field] ??= {};

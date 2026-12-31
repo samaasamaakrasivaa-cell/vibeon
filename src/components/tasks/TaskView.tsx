@@ -21,7 +21,7 @@ import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../cl
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
 import { closedSnapshot } from "@/lib/tasks/closed-result";
-import { finalGap, typedGap } from "@/lib/tasks/gap-result";
+import { finalGap, typedGap, typedGapMatches } from "@/lib/tasks/gap-result";
 import { PublishedSlots, useTaskAnswer, useClassroomChecks, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
@@ -341,11 +341,14 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const drag = kind === "gap" && (task.type === "drag" || o.mode === "drag");
   const ck = useChecker(o, task);
   const role = useTaskRole();
-  const protectedGap = useClassroomChecks() && typedGap(task);
+  const typed = typedGap(task);
+  const protectedGap = useClassroomChecks() && typed;
+  const matches = (k: string, value: string, answers: string[]) =>
+    typed ? typedGapMatches(value, answers, ck.hist[k]?.at(-1)) : same(value, answers);
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>
-    line.some((s, si) => s.t === "gap" && (!same(val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`))));
+    line.some((s, si) => s.t === "gap" && (!matches(`${i}:${si}`, val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`))));
   const key = useKey(); // учителю правильный ответ всплывает зелёным словом при наведении на пропуск
   if (p.kind !== "gaps") return null;
   const groups = series(p.lines.map((l, i) => ({ l, i })), o.split ? (o.seriesSize ?? 5) : undefined);
@@ -354,14 +357,14 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const gapNumbers = new Map(gapKeys.map(({ k }, index) => [k, index + 1]));
   const markOf = (k: string, s: Extract<Seg, { t: "gap" }>): Mark => {
     const v = val[k];
-    if (!v || (!ck.checked && !final(k) && !(revisionMatch(k, v) && same(v, s.answers)))) return undefined;
-    return same(v, s.answers) ? "ok" : "bad";
+    if (!v || (typed && !v.trim()) || (!ck.checked && !final(k) && !(revisionMatch(k, v) && matches(k, v, s.answers)))) return undefined;
+    return matches(k, v, s.answers) ? "ok" : "bad";
   };
-  const errors = gapKeys.filter(({ k, s }) => !same(val[k] ?? "", s.answers)).length;
+  const errors = gapKeys.filter(({ k, s }) => !matches(k, val[k] ?? "", s.answers)).length;
   const ansOf = (k: string) => gapKeys.find((x) => x.k === k)?.s.answers ?? [];
   const set = (k: string, v: string) => { setVal((x) => ({ ...x, [k]: v })); if (ck.instant && v) { ck.bump(k); ck.record(k, v, same(v, ansOf(k))); } };
   const final = (k: string) => protectedGap && finalGap(ck.hist[k], val[k], ansOf(k), !ck.instant && ck.checked);
-  const recordAll = () => gapKeys.forEach(({ k, s }) => val[k] && ck.record(k, val[k], same(val[k], s.answers)));
+  const recordAll = () => gapKeys.forEach(({ k, s }) => val[k] && ck.record(k, val[k], matches(k, val[k], s.answers)));
 
   return (
     <div className="flex flex-col gap-4">
@@ -424,12 +427,12 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                             </button>
                           ) : <>
                             <AnswerInput readOnly={protectedGap && ((!ck.instant && ck.checked) || final(k))} data-revision-field={k} className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
-                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { if (protectedGap) { if (role === "student" && !final(k)) setVal(v => v, { gapField: k }); return; } ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
+                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value.trim()) { if (protectedGap) { if (role === "student" && !final(k)) setVal(v => v, { gapField: k }); return; } ck.bump(k); ck.record(k, e.target.value, typedGapMatches(e.target.value, s.answers)); } }}
                               aria-label={`gap ${i + 1}`} />
                             {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
                             {shown && <span className="tk-ans">{s.answers[0]}</span>}
                           </>}
-                          {ck.showSolutions && s.answers.length > 0 && !same(val[k] ?? "", s.answers) &&
+                          {ck.showSolutions && s.answers.length > 0 && !matches(k, val[k] ?? "", s.answers) &&
                             <Solution skipped={!val[k]?.trim()} text={s.answers.join(" / ")} />}
                           <Tries gapIndex={gapNumbers.get(k)! - 1} hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
                             comment={{ label: t("tk.gapComment", { n: gapNumbers.get(k)! }), answered: !!val[k]?.trim() }} />
@@ -446,7 +449,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
       <CheckBar ck={ck} errors={errors} total={gapKeys.length}
         checkMeta={protectedGap ? { gapValues: val } : undefined}
         resetMode={protectedGap && gapKeys.every(({ k }) => final(k)) ? "external" : undefined}
-        onCheck={protectedGap ? undefined : recordAll} onReset={() => !protectedGap && setVal((v) => Object.fromEntries(Object.entries(v).filter(([k]) => { const g = gapKeys.find((x) => x.k === k); return g && same(v[k], g.s.answers); })))} />
+        onCheck={protectedGap ? undefined : recordAll} onReset={() => !protectedGap && setVal((v) => Object.fromEntries(Object.entries(v).filter(([k]) => { const g = gapKeys.find((x) => x.k === k); return g && matches(k, v[k], g.s.answers); })))} />
     </div>
   );
 }

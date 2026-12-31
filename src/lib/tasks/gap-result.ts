@@ -7,9 +7,20 @@ type Values = Record<string, string>;
 export const typedGap = (task?: Pick<Task, "type" | "options"> | null) =>
   task?.type === "gap" && (task.options as TaskOptions | null)?.mode !== "drag";
 
+// A standalone dash explicitly means "no article". General sentence
+// normalization strips it, making any punctuation (even ".") look correct.
+const article = (answer: string) => /^[-‐–—]$/.test(answer.trim());
+export function typedGapMatches(value: string, answers: string[], last?: { v?: unknown; ok?: boolean }) {
+  if (!value.trim()) return false;
+  if (!answers.some(article)) return same(value, answers);
+  // Keep previously credited attempts intact. Never use this exception for a new check.
+  if (last?.ok && last.v === value && same(value, answers)) return true;
+  return article(value) || same(value, answers.filter(a => !article(a)));
+}
+
 export function finalGap(history: Try[] | undefined, value: string, answers: string[], checked: boolean) {
   return !!value?.trim() && ((history?.length ?? 0) >= 3 ||
-    ((checked || history?.at(-1)?.v === value) && same(value, answers)));
+    ((checked || history?.at(-1)?.v === value) && typedGapMatches(value, answers, history?.at(-1))));
 }
 
 // Only the server records attempts. A blur (instant) or Check (button)
@@ -38,7 +49,7 @@ export function gapChange(task: Task, previous: Record<string, unknown>, key: st
   for (const [k, choices] of answers) {
     const v = val[k] ?? "";
     if (reset && old[k]?.trim() && !hist[k]?.length) {
-      hist[k] = [{ v: old[k], ok: same(old[k], choices) }];
+      hist[k] = [{ v: old[k], ok: typedGapMatches(old[k], choices) }];
       tries[k] = Math.max(1, tries[k] ?? 0);
     }
     const locked = finalGap(hist[k], old[k], choices, checked);
@@ -49,7 +60,7 @@ export function gapChange(task: Task, previous: Record<string, unknown>, key: st
     else if (!teacher && v.trim() && (instant ? meta.gapField === k : key === "checked" && !checked)) {
       const entries = hist[k] ?? [];
       if (!instant || entries.at(-1)?.v !== v) {
-        hist[k] = [...entries, { v, ok: same(v, choices) }];
+        hist[k] = [...entries, { v, ok: typedGapMatches(v, choices) }];
         tries[k] = hist[k].length;
       }
     }
