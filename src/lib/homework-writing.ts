@@ -57,7 +57,7 @@ export type WritingWork = {
   bookmarks?: string[];
   previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string; review: unknown }>>;
   history?: Record<string, Array<{
-    at: string; answer: import("@prisma/client").Answer; exercise?: WritingExercise;
+    at: string; lessonReviewId?: string; answer: import("@prisma/client").Answer; exercise?: WritingExercise;
     acceptedRows?: ArrowAcceptances; exam?: Ege38Workflow | Record<string, Ege38Workflow>; speech?: unknown;
     publication?: ReturnType<typeof import("./homework-writing-server").currentWritingPublication>;
     speaking4?: ReturnType<typeof import("./speaking4-review-server").currentSpeaking4Publication> | Record<string, import("./speaking4-review").Speaking4Report>;

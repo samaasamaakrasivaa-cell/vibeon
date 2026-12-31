@@ -20,7 +20,9 @@ import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThre
 import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../class/HomeworkReward";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
-import { useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
+import { closedSnapshot } from "@/lib/tasks/closed-result";
+import { finalGap, legacyGapCheck, typedGap, typedGapMatches } from "@/lib/tasks/gap-result";
+import { PublishedSlots, useTaskAnswer, useClassroomChecks, useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
@@ -153,7 +155,10 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
 }
 
 /** Общая логика проверки: «сразу» (до 3 попыток) или кнопкой «Проверить». */
-function useChecker(o: TaskOptions, id: string) {
+function useChecker(o: TaskOptions, task: TaskData) {
+  const id = task.id;
+  const answer = useTaskAnswer(id);
+  const closed = useClassroomChecks() ? closedSnapshot(task, answer) : undefined;
   const instant = (o.checkMode ?? "button") === "instant";
   // учитель подставил ответ за ученика — это не попытка ученика: в точки и счётчик попыток не идёт
   const homework = useContext(HomeworkDiscussionContext);
@@ -170,7 +175,7 @@ function useChecker(o: TaskOptions, id: string) {
   };
   // в этом поле ученик ошибался (была красная попытка) — для «Разобрать ошибки», даже если потом исправил
   const wasWrong = (k: string) => (hist[k] ?? []).some((h) => !h.ok);
-  return { id, showSolutions: !!homework && checked === true && !instant && !o.noreveal, instant, checked: instant || checked, setChecked, tries, bump, reveal, hist, record, wasWrong, reset: () => { setChecked(false); setTries({}); setHist({}); } };
+  return { id, closed, locked: !!closed && checked, showSolutions: !!homework && checked === true && !instant && !o.noreveal, instant, checked: instant || checked, setChecked, tries, bump, reveal, hist, record, wasWrong, reset: () => { setChecked(false); setTries({}); setHist({}); } };
 }
 
 export function Solution({ text, skipped, number }: { text: string; skipped: boolean; number?: number }) {
@@ -191,8 +196,8 @@ function CheckBar({ ck, errors, total, onReset, onCheck, checkMeta, resetMode, r
       {!ck.checked ? (
         <button type="button" className="btn primary sm" onClick={(event) => {
           const from = event.currentTarget.getBoundingClientRect();
-          ck.setChecked(true, checkMeta);
-          onCheck?.();
+          ck.setChecked(true, ck.closed ? { closedAnswers: { ...ck.closed, ...checkMeta?.closedAnswers } } : checkMeta);
+          if (!ck.closed) onCheck?.();
           if (role === "student") reward?.celebrate({ key: ck.id, from, kind: rewardFromCheck(errors, total, ck.hist) });
         }}>{t("tk.check")}</button>
       ) : (
@@ -200,7 +205,7 @@ function CheckBar({ ck, errors, total, onReset, onCheck, checkMeta, resetMode, r
           <span className={`small font-semibold ${errors ? "text-bad" : "text-ok"}`}>
             {errors ? `${t("tk.right", { n: total - errors, total })} · ${t("tk.mistakesHelp")}` : `✓ ${t("tk.allRight")}`}
           </span>
-          {resetMode === "external" ? resetHint && <span className="small muted">{resetHint}</span> :
+          {ck.closed ? <span className="small muted">{lang === "ru" ? "Ответ сохранён. Для повтора начните новую попытку." : "Answer saved. Start a new attempt to try again."}</span> : resetMode === "external" ? resetHint && <span className="small muted">{resetHint}</span> :
             (errors > 0 || resetMode === "all") && <button type="button" className="btn secondary sm" onClick={() => { onReset(); ck.setChecked(false); }}>
               {resetMode === "all" ? (lang === "ru" ? "Решить весь тест заново" : "Restart the entire test") : t("tk.resetErrors")}
             </button>}
@@ -258,7 +263,7 @@ function visibleFrame(anchor: HTMLElement) {
   return { left, top, right: Math.max(left + 160, right), bottom: Math.max(top + 80, bottom) };
 }
 
-export function Drop({ value, options, answers = [], onChange, mark, label }: { value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string }) {
+export function Drop({ disabled, value, options, answers = [], onChange, mark, label }: { disabled?: boolean; value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const pop = useRef<HTMLSpanElement>(null);
@@ -305,10 +310,10 @@ export function Drop({ value, options, answers = [], onChange, mark, label }: { 
   }, [open, options]);
   return (
     <span className="tk-dd" ref={box}>
-      <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
+      <button disabled={disabled} type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
         {value && <span className="grow">{value}</span>}<Icon name="chevd" size="sm" />
       </button>
-      {open && (
+      {!disabled && open && (
         <span className="tk-dd-pop" role="listbox" ref={pop}>
           {options.map((x) => (
             <button key={x} type="button" role="option" aria-selected={value === x} className={`tk-dd-opt ${value === x ? "on" : ""} ${key && answers.includes(x) ? "right" : ""}`} onClick={() => { onChange(x); setOpen(false); }}>{x}</button>
@@ -334,11 +339,18 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const o = task.options;
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
   const drag = kind === "gap" && (task.type === "drag" || o.mode === "drag");
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
+  const role = useTaskRole();
+  const typed = typedGap(task);
+  const protectedGap = useClassroomChecks() && typed;
+  const saved = useTaskAnswer(task.id);
+  const legacy = (k: string) => protectedGap && legacyGapCheck(task, saved, k);
+  const matches = (k: string, value: string, answers: string[]) =>
+    typed ? typedGapMatches(value, answers, legacy(k)) : same(value, answers);
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>
-    line.some((s, si) => s.t === "gap" && (!same(val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`))));
+    line.some((s, si) => s.t === "gap" && (!matches(`${i}:${si}`, val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`))));
   const key = useKey(); // учителю правильный ответ всплывает зелёным словом при наведении на пропуск
   if (p.kind !== "gaps") return null;
   const groups = series(p.lines.map((l, i) => ({ l, i })), o.split ? (o.seriesSize ?? 5) : undefined);
@@ -347,13 +359,14 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const gapNumbers = new Map(gapKeys.map(({ k }, index) => [k, index + 1]));
   const markOf = (k: string, s: Extract<Seg, { t: "gap" }>): Mark => {
     const v = val[k];
-    if (!v || (!ck.checked && !(revisionMatch(k, v) && same(v, s.answers)))) return undefined;
-    return same(v, s.answers) ? "ok" : "bad";
+    if (!v || (typed && !v.trim()) || (!ck.checked && !final(k) && !(revisionMatch(k, v) && matches(k, v, s.answers)))) return undefined;
+    return matches(k, v, s.answers) ? "ok" : "bad";
   };
-  const errors = gapKeys.filter(({ k, s }) => !same(val[k] ?? "", s.answers)).length;
+  const errors = gapKeys.filter(({ k, s }) => !matches(k, val[k] ?? "", s.answers)).length;
   const ansOf = (k: string) => gapKeys.find((x) => x.k === k)?.s.answers ?? [];
   const set = (k: string, v: string) => { setVal((x) => ({ ...x, [k]: v })); if (ck.instant && v) { ck.bump(k); ck.record(k, v, same(v, ansOf(k))); } };
-  const recordAll = () => gapKeys.forEach(({ k, s }) => val[k] && ck.record(k, val[k], same(val[k], s.answers)));
+  const final = (k: string) => protectedGap && finalGap(ck.hist[k], val[k], ansOf(k), !ck.instant && ck.checked, legacy(k));
+  const recordAll = () => gapKeys.forEach(({ k, s }) => val[k] && ck.record(k, val[k], matches(k, val[k], s.answers)));
 
   return (
     <div className="flex flex-col gap-4">
@@ -374,9 +387,9 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                   const tile = { taskId: task.id, series: gi, index: wi, word: w };
                   const selected = pickedWord !== undefined && pick?.index === wi;
                   return (
-                    <button key={wi} type="button" className={`tk-chip ${selected ? "on" : ""}`} disabled={used.has(wi)} aria-pressed={selected}
+                    <button key={wi} type="button" className={`tk-chip ${selected ? "on" : ""}`} disabled={ck.locked || used.has(wi)} aria-pressed={selected}
                       onClick={() => setPick(selected ? null : tile)}
-                      draggable={!used.has(wi)} onDragStart={(e) => {
+                      draggable={!ck.locked && !used.has(wi)} onDragStart={(e) => {
                         if (used.has(wi)) { e.preventDefault(); return; }
                         e.dataTransfer.setData(GAP_DRAG_TILE_TYPE, JSON.stringify(tile));
                         e.dataTransfer.effectAllowed = "move";
@@ -398,9 +411,9 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                       return (
                         <span key={si} className="tk-gapw" data-ans={key && kind !== "dropdown" && !drag ? s.answers.join(" / ") : undefined}>
                           {kind === "dropdown" ? (
-                            <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
+                            <Drop disabled={ck.locked} value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
                           ) : drag ? (
-                            <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
+                            <button disabled={ck.locked} type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
                               aria-label={`gap ${gapNumbers.get(k)}${val[k] ? `: ${val[k]}` : ""}`}
                               onClick={() => {
                                 if (pick) { place(k, pick); setPick(null); } else set(k, "");
@@ -415,13 +428,13 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                               {val[k] || " "}
                             </button>
                           ) : <>
-                            <AnswerInput data-revision-field={k} className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
-                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
+                            <AnswerInput readOnly={protectedGap && ((!ck.instant && ck.checked) || final(k))} data-revision-field={k} className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
+                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value.trim()) { if (protectedGap) { if (role === "student" && !final(k)) setVal(v => v, { gapField: k }); return; } ck.bump(k); ck.record(k, e.target.value, typedGapMatches(e.target.value, s.answers)); } }}
                               aria-label={`gap ${i + 1}`} />
                             {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
                             {shown && <span className="tk-ans">{s.answers[0]}</span>}
                           </>}
-                          {ck.showSolutions && s.answers.length > 0 && !same(val[k] ?? "", s.answers) &&
+                          {ck.showSolutions && s.answers.length > 0 && !matches(k, val[k] ?? "", s.answers) &&
                             <Solution skipped={!val[k]?.trim()} text={s.answers.join(" / ")} />}
                           <Tries gapIndex={gapNumbers.get(k)! - 1} hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
                             comment={{ label: t("tk.gapComment", { n: gapNumbers.get(k)! }), answered: !!val[k]?.trim() }} />
@@ -435,7 +448,10 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
           </div>
         );
       })}
-      <CheckBar ck={ck} errors={errors} total={gapKeys.length} onCheck={recordAll} onReset={() => setVal((v) => Object.fromEntries(Object.entries(v).filter(([k]) => { const g = gapKeys.find((x) => x.k === k); return g && same(v[k], g.s.answers); })))} />
+      <CheckBar ck={ck} errors={errors} total={gapKeys.length}
+        checkMeta={protectedGap ? { gapValues: val } : undefined}
+        resetMode={protectedGap && gapKeys.every(({ k }) => final(k)) ? "external" : undefined}
+        onCheck={protectedGap ? undefined : recordAll} onReset={() => !protectedGap && setVal((v) => Object.fromEntries(Object.entries(v).filter(([k]) => { const g = gapKeys.find((x) => x.k === k); return g && matches(k, v[k], g.s.answers); })))} />
     </div>
   );
 }
@@ -445,7 +461,7 @@ function Errors({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse("errors", task.content), [task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [found, setFound] = useSlot<Record<number, boolean>>(task.id, "found", {});
   const [miss, setMiss] = useSlot<Record<string, boolean>>(task.id, "miss", {});
   const [fix, setFix] = useSlot<Record<number, string>>(task.id, "fix", {});
@@ -471,17 +487,17 @@ function Errors({ task }: { task: TaskData }) {
               {l.map((s, si) => {
                 if (s.t === "text")
                   return s.v.split(/(\s+)/).map((w, wi) => (/^\s+$/.test(w) || !w ? w : (
-                    <span key={`${si}-${wi}`} className={`tk-word ${miss[`${i}:${si}:${wi}`] ? "bad" : ""}`} onClick={() => !found[i] && setMiss((m) => ({ ...m, [`${i}:${si}:${wi}`]: true }))}>{w}</span>
+                    <span key={`${si}-${wi}`} className={`tk-word ${miss[`${i}:${si}:${wi}`] ? "bad" : ""}`} onClick={() => !ck.locked && !found[i] && setMiss((m) => ({ ...m, [`${i}:${si}:${wi}`]: true }))}>{w}</span>
                   )));
                 const wrong = s.options!.find((x) => !s.answers.includes(x)) ?? s.options![0];
                 // учителю: слово с ошибкой подсвечено, а как правильно — всплывает при наведении (без точек, их легко принять за попытки)
-                if (!found[i]) return <span key={si} className="tk-gapw" data-ans={keyE ? `→ ${s.answers[0]}` : undefined}><span className={`tk-word ${keyE ? "tk-key-err" : ""}`} onClick={() => setFound((f) => ({ ...f, [i]: true }))}>{wrong}</span></span>;
+                if (!found[i]) return <span key={si} className="tk-gapw" data-ans={keyE ? `→ ${s.answers[0]}` : undefined}><span className={`tk-word ${keyE ? "tk-key-err" : ""}`} onClick={() => !ck.locked && setFound((f) => ({ ...f, [i]: true }))}>{wrong}</span></span>;
                 const m: Mark = (ck.checked || (revisionMatch(i, fix[i]) && same(fix[i], s.answers))) && fix[i] ? (same(fix[i], s.answers) ? "ok" : "bad") : undefined;
                 return (
                   <span key={si} className="tk-gapw">
                     <s className="text-bad">{wrong}</s>{" "}
                     <span className="tk-gapw" data-ans={keyE ? s.answers.join(" / ") : undefined}>
-                      <AnswerInput data-revision-field={String(i)} autoFocus={role === "student"} className={`tk-gap ${m ?? ""}`} value={fix[i] ?? ""} size={Math.max(4, (s.answers[0] ?? "").length + 1)} onAnswer={(value) => setFix((x) => ({ ...x, [i]: value }))}
+                      <AnswerInput readOnly={ck.locked} data-revision-field={String(i)} autoFocus={role === "student"} className={`tk-gap ${m ?? ""}`} value={fix[i] ?? ""} size={Math.max(4, (s.answers[0] ?? "").length + 1)} onAnswer={(value) => setFix((x) => ({ ...x, [i]: value }))}
                         onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(String(i)); ck.record(String(i), e.target.value, same(e.target.value, s.answers)); } }} aria-label="fix" />
                     </span>
                     {ck.reveal(String(i)) && m === "bad" && <span className="tk-ans">{s.answers[0]}</span>}
@@ -658,7 +674,7 @@ function Test({ task }: { task: TaskData }) {
   const errorsOnly = useContext(ErrOnlyCtx);
   const o = task.options;
   const p = useMemo(() => parse("test", task.content), [task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [ans, setAns] = useSlot<Record<number, number[]>>(task.id, "ans", {});
   const keyT = useKey();
   const locked = !ck.instant && ck.checked;
@@ -707,7 +723,7 @@ function TF({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse("tf", task.content), [task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [ans, setAns] = useSlot<Record<number, string>>(task.id, "ans", {});
   const keyF = useKey();
   const visible = useReviewRows(p.kind === "tf" ? p.items : [], (item, i) =>
@@ -724,7 +740,7 @@ function TF({ task }: { task: TaskData }) {
             {opts.map(([v, l]) => {
               const sel = ans[i] === v;
               const m: Mark = (ck.checked || (revisionMatch(i, ans[i]) && v === it.a)) && sel ? (v === it.a ? "ok" : "bad") : undefined;
-              return <button key={v} type="button" aria-pressed={sel} className={`${m ? `tk-${m}` : ""} ${keyF && v === it.a ? "tk-right" : ""}`} onClick={() => { setAns((a) => ({ ...a, [i]: v })); if (ck.instant) ck.bump(String(i)); }}>{l}</button>;
+              return <button key={v} disabled={ck.locked} type="button" aria-pressed={sel} className={`${m ? `tk-${m}` : ""} ${keyF && v === it.a ? "tk-right" : ""}`} onClick={() => { setAns((a) => ({ ...a, [i]: v })); if (ck.instant) ck.bump(String(i)); }}>{l}</button>;
             })}
           </div>
         </div>
@@ -740,7 +756,7 @@ function Pairs({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse("pairs", task.content), [task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [link, setLink] = useSlot<Record<number, number>>(task.id, "link", {}); // левый → индекс правого
   const [sel, setSel] = useState<number | null>(null);
   // учителю: навёл или нажал на левую карточку — её пара справа мягко подсвечивается зелёным (без текста-подсказки)
@@ -758,7 +774,7 @@ function Pairs({ task }: { task: TaskData }) {
       <div className="tk-pairs">
         <div className="flex flex-col gap-2">
           {p.pairs.map((pr, i) => done.includes(i) ? null : (
-            <DifficultyPair key={i} index={i}><button type="button" className={`tk-card ${sel === i ? "on" : ""} ${ck.checked && link[i] !== undefined && !okPair(i) ? "bad" : ""}`}
+            <DifficultyPair key={i} index={i}><button disabled={ck.locked} type="button" className={`tk-card ${sel === i ? "on" : ""} ${ck.checked && link[i] !== undefined && !okPair(i) ? "bad" : ""}`}
               style={link[i] !== undefined ? { boxShadow: `inset 4px 0 0 ${LINK_COLORS[i % 8]}` } : undefined}
               onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov((h) => (h === i ? null : h))} onFocus={() => setHov(i)} onBlur={() => setHov((h) => (h === i ? null : h))}
               onClick={() => setSel(sel === i ? null : i)}>{pr[0]}</button></DifficultyPair>
@@ -766,7 +782,7 @@ function Pairs({ task }: { task: TaskData }) {
         </div>
         <div className="flex flex-col gap-2">
           {right.map((ri) => done.includes(ri) ? null : (
-            <button key={ri} type="button" className={`tk-card ${hint === ri ? "keyhit" : ""}`}
+            <button disabled={ck.locked} key={ri} type="button" className={`tk-card ${hint === ri ? "keyhit" : ""}`}
               style={usedR.has(ri) ? { boxShadow: `inset 4px 0 0 ${LINK_COLORS[usedR.get(ri)! % 8]}` } : undefined}
               onClick={() => {
                 if (sel === null) { if (usedR.has(ri)) setLink((x) => { const y = { ...x }; delete y[usedR.get(ri)!]; return y; }); return; }
@@ -793,7 +809,7 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [place, setPlace] = useSlot<Record<string, number>>(task.id, "place", {});
   const [pick, setPick] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -807,23 +823,23 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
     <div className="flex flex-col gap-3">
       <div className="tk-bank">
         {all.filter((w) => place[w] === undefined).map((w) => (
-          <DifficultyPair key={w} index={sourceWords.indexOf(w)}><button type="button" className={`tk-chip ${pick === w ? "on" : ""}`} onClick={() => setPick(pick === w ? null : w)}
+          <DifficultyPair key={w} index={sourceWords.indexOf(w)}><button disabled={ck.locked} type="button" className={`tk-chip ${pick === w ? "on" : ""}`} onClick={() => setPick(pick === w ? null : w)}
             onMouseEnter={() => setHover(w)} onMouseLeave={() => setHover(null)}
-            draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", w)}>{w}</button></DifficultyPair>
+            draggable={!ck.locked} onDragStart={(e) => e.dataTransfer.setData("text/plain", w)}>{w}</button></DifficultyPair>
         ))}
         {all.every((w) => place[w] !== undefined) && <span className="hint">{t("tk.allPlaced")}</span>}
       </div>
       <div className={pictures ? "tk-pics" : "tk-cols"}>
         {buckets.map((b, bi) => {
           const here = all.filter((w) => place[w] === bi);
-          const drop = (w: string) => { setPlace((x) => ({ ...x, [w]: bi })); setPick(null); if (ck.instant) ck.bump(w); };
+          const drop = (w: string) => { if (ck.locked) return; setPlace((x) => ({ ...x, [w]: bi })); setPick(null); if (ck.instant) ck.bump(w); };
           return (
             <div key={bi} className={`tk-col ${key && (hover ?? pick) !== null && truth((hover ?? pick)!) === bi ? "keyhit" : ""}`} onClick={() => pick && drop(pick)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); drop(e.dataTransfer.getData("text/plain")); }}>
               {pictures ? (b.pic ? <img src={b.pic} alt="" className="tk-pic" /> : <div className="tk-pic empty"><Icon name="image" /></div>) : <div className="tk-colh">{b.name}</div>}
               {pictures && <Key text={b.name} />}
               <div className="flex min-h-[38px] flex-wrap gap-1.5">
                 {here.map((w) => (
-                  <DifficultyPair key={w} index={sourceWords.indexOf(w)}><button type="button" className={`tk-chip ${ck.checked ? (truth(w) === bi ? "ok" : "bad") : ""}`} onMouseEnter={() => setHover(w)} onMouseLeave={() => setHover(null)} onClick={(e) => { e.stopPropagation(); setPlace((x) => { const y = { ...x }; delete y[w]; return y; }); }}>{w}</button></DifficultyPair>
+                  <DifficultyPair key={w} index={sourceWords.indexOf(w)}><button disabled={ck.locked} type="button" className={`tk-chip ${ck.checked ? (truth(w) === bi ? "ok" : "bad") : ""}`} onMouseEnter={() => setHover(w)} onMouseLeave={() => setHover(null)} onClick={(e) => { e.stopPropagation(); setPlace((x) => { const y = { ...x }; delete y[w]; return y; }); }}>{w}</button></DifficultyPair>
                 ))}
               </div>
             </div>
@@ -837,7 +853,7 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
 
 // ───────── Собери предложение / слово из букв ─────────
 /** Строка ответа, которая растёт по высоте: длинный ответ виден целиком (на телефоне конец не уходит за край). Enter — не перенос. */
-export function GrowLine({ value, onChange, onBlur, className, label, maxLength }: { value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string; maxLength?: number }) {
+export function GrowLine({ readOnly, value, onChange, onBlur, className, label, maxLength }: { readOnly?: boolean; value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string; maxLength?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const resize = () => {
     const el = ref.current;
@@ -846,7 +862,7 @@ export function GrowLine({ value, onChange, onBlur, className, label, maxLength 
     el.style.height = `${el.scrollHeight + 2}px`;
   };
   useEffect(resize, [value]);
-  return <AnswerTextarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false} maxLength={maxLength}
+  return <AnswerTextarea readOnly={readOnly} ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false} maxLength={maxLength}
     normalize={(v) => v.replace(/\n/g, " ")} onAnswer={onChange} onType={resize} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} onBlur={(e) => onBlur?.(e.target.value)} />;
 }
 
@@ -854,7 +870,7 @@ function Build({ task, letters }: { task: TaskData; letters?: boolean }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const items = p.kind === "sentences" ? p.items.map((toks) => ({ toks, hint: "" })) : p.kind === "words" ? p.items.map((x) => ({ toks: x.word.split(""), hint: x.hint })) : [];
   const [built, setBuilt] = useSlot<Record<number, number[]>>(task.id, "built", {});
   const [left, setLeft] = useState(o.limitSec ?? 0);
@@ -901,14 +917,14 @@ function Build({ task, letters }: { task: TaskData; letters?: boolean }) {
               {it.hint && <span className="small muted">{it.hint}</span>}
               <div className={`tk-build ${m ?? ""}`}>
                 {b.length === 0 ? <span className="hint">{t("tk.tapWords")}</span> : b.map((k, bi) => (
-                  <button key={bi} type="button" className={`tk-chip ${selAt === bi ? "sel" : ""} ${dragAt?.i === i && dragAt.at === bi ? "dragover" : ""}`} aria-pressed={selAt === bi}
-                    draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(bi)); setSel(null); }}
+                  <button disabled={ck.locked} key={bi} type="button" className={`tk-chip ${selAt === bi ? "sel" : ""} ${dragAt?.i === i && dragAt.at === bi ? "dragover" : ""}`} aria-pressed={selAt === bi}
+                    draggable={!ck.locked} onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(bi)); setSel(null); }}
                     onDragOver={(e) => { e.preventDefault(); setDragAt({ i, at: bi }); }} onDragLeave={() => setDragAt(null)}
                     onDrop={(e) => { e.preventDefault(); setDragAt(null); moveTo(i, Number(e.dataTransfer.getData("text/plain")), bi); }}
                     onClick={() => tap(bi)}>{it.toks[k]}</button>
                 ))}
                 {b.length > 0 && (selAt !== null || dragAt?.i === i) && (
-                  <button type="button" className={`tk-chip tk-end ${dragAt?.i === i && dragAt.at === b.length ? "dragover" : ""}`}
+                  <button disabled={ck.locked} type="button" className={`tk-chip tk-end ${dragAt?.i === i && dragAt.at === b.length ? "dragover" : ""}`}
                     onDragOver={(e) => { e.preventDefault(); setDragAt({ i, at: b.length }); }}
                     onDrop={(e) => { e.preventDefault(); setDragAt(null); moveTo(i, Number(e.dataTransfer.getData("text/plain")), b.length); }}
                     onClick={() => { if (selAt !== null) { moveTo(i, selAt, b.length); setSel(null); } }}>{t("tk.toEnd")}</button>
@@ -917,7 +933,7 @@ function Build({ task, letters }: { task: TaskData; letters?: boolean }) {
               {selAt !== null && <span className="small muted">{t("tk.moveHint")}</span>}
               <div className="tk-bank">
                 {order.map((k) => (
-                  <button key={k} type="button" className="tk-chip" disabled={b.includes(k) || (letters && !!o.limitSec && left <= 0)}
+                  <button key={k} type="button" className="tk-chip" disabled={ck.locked || b.includes(k) || (letters && !!o.limitSec && left <= 0)}
                     onClick={() => {
                       // выбрано слово в строке — новое встаёт перед ним, иначе в конец
                       const nb = selAt !== null ? [...b.slice(0, selAt), k, ...b.slice(selAt)] : [...b, k];
@@ -950,7 +966,7 @@ function Order({ task }: { task: TaskData }) {
   const freeOrd = [...saved.filter((v, k) => free.includes(v) && saved.indexOf(v) === k), ...free.filter((v) => !saved.includes(v))];
   let k = 0;
   const ord = items.map((_, i) => (fixed.has(i) ? i : freeOrd[k++]));
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [drag, setDrag] = useState<number | null>(null);
   // позиции — места в списке; двигаем только между свободными местами
   const move = (from: number, to: number) => {
@@ -969,15 +985,15 @@ function Order({ task }: { task: TaskData }) {
           <span className="small text-text3">{t("tk.fixedRow")}</span>
         </div>
       ) : (
-        <div key={v} className={`tk-row ${ck.checked ? (v === i ? "ok" : "bad") : ""}`} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (drag !== null) move(drag, i); setDrag(null); }}>
+        <div key={v} className={`tk-row ${ck.checked ? (v === i ? "ok" : "bad") : ""}`} draggable={!ck.locked} onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (drag !== null) move(drag, i); setDrag(null); }}>
           <Icon name="move" size="sm" className="text-text3" />
           <DifficultySlot index={v} /><span className="grow">{items[v]}</span><Key text={String(v + 1)} pre="№" />
-          <button type="button" className="iconbtn" aria-label="up" disabled={near(i, -1) === null} onClick={() => move(i, near(i, -1)!)}>↑</button>
-          <button type="button" className="iconbtn" aria-label="down" disabled={near(i, 1) === null} onClick={() => move(i, near(i, 1)!)}>↓</button>
+          <button type="button" className="iconbtn" aria-label="up" disabled={ck.locked || near(i, -1) === null} onClick={() => move(i, near(i, -1)!)}>↑</button>
+          <button type="button" className="iconbtn" aria-label="down" disabled={ck.locked || near(i, 1) === null} onClick={() => move(i, near(i, 1)!)}>↓</button>
         </div>
       ))}
       <p className="hint m-0">{t("tk.orderHint")}</p>
-      <CheckBar ck={ck} errors={errors} total={free.length} onReset={() => {}} />
+      <CheckBar ck={ck} errors={errors} total={free.length} checkMeta={{ closedAnswers: { ord: freeOrd } }} onReset={() => {}} />
     </div>
   );
 }
@@ -993,7 +1009,7 @@ function Arrow({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [val, setVal] = useSlot<Record<number, string>>(task.id, "val", {});
   const discussion = useContext(HomeworkDiscussionContext);
   const lessonId = discussion?.lessonId;
@@ -1082,7 +1098,7 @@ function Dictation({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse("dictation", task.content), [task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [val, setVal] = useSlot<Record<number, string>>(task.id, "val", {});
   if (p.kind !== "lines") return null;
   const grade = (i: number) => dictationGrade(val[i] ?? "", p.items[i]);
@@ -1096,7 +1112,7 @@ function Dictation({ task }: { task: TaskData }) {
             <DifficultySlot index={i} /><Num i={i} o={o} />
             <button type="button" className="iconbtn" style={{ background: "var(--accent-bg)", color: "var(--accent)" }} onClick={() => speak(s)} aria-label={t("tk.listen")}><Icon name="sound" size="sm" /></button>
             <div className="grow">
-              <GrowLine className={`input tk-line ${g === "exact" ? "ok" : g === "spelling" ? "spell" : g === "wrong" ? "bad" : ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))} onBlur={(v) => { if (ck.instant && v) ck.bump(String(i)); }} label={`sentence ${i + 1}`} />
+              <GrowLine readOnly={ck.locked} className={`input tk-line ${g === "exact" ? "ok" : g === "spelling" ? "spell" : g === "wrong" ? "bad" : ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))} onBlur={(v) => { if (ck.instant && v) ck.bump(String(i)); }} label={`sentence ${i + 1}`} />
               {g === "spelling" && <span className="small text-warn">{t("tk.spelling")}: {s}</span>}
               {g === "wrong" && ck.reveal(String(i)) ? <span className="tk-ans">{s}</span> : <Key text={s} mode="block" />}
             </div>
@@ -1113,7 +1129,7 @@ function CrosswordView({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
   const cw = useMemo(() => { const p = parse("crossword", task.content); return p.kind === "words" && p.items.length ? buildCrossword(p.items) : null; }, [task.content]);
-  const ck = useChecker(o, task.id);
+  const ck = useChecker(o, task);
   const [cell, setCell] = useSlot<Record<string, string>>(task.id, "cell", {});
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
   // направление ввода: держится, пока ученик сам его не сменит (клик по той же клетке, стрелки, клик по вопросу)
@@ -1167,7 +1183,7 @@ function CrosswordView({ task }: { task: TaskData }) {
             <div key={k} className={`tk-cell ${inWord.has(k) ? "inword" : ""}`}>
               {nums.has(k) && <span className="tk-cn">{nums.get(k)}</span>}
               {keyC && !cell[k] && <span className="tk-cw-key" aria-hidden>{ch}</span>}
-              <AnswerInput ref={(el) => {
+              <AnswerInput readOnly={ck.locked} ref={(el) => {
                   refs.current[k] = el;
                   // телефон: Backspace в пустой клетке приходит только как beforeinput
                   if (!teacher && el && !el.dataset.bs) { el.dataset.bs = "1"; el.addEventListener("beforeinput", (ev) => { if ((ev as InputEvent).inputType === "deleteContentBackward" && !el.value) { ev.preventDefault(); el.dispatchEvent(new CustomEvent("cw-back")); } }); el.addEventListener("cw-back", () => backRef.current(k)); }
@@ -1228,7 +1244,12 @@ function Pic({ im, cls = "" }: { im: TaskPhoto; cls?: string }) {
   );
 }
 
+function PlanSlot({ task, slot, text, children }: { task: TaskData; slot: string; text: string; children: React.ReactNode }) {
+  return task.type === "speak" ? <Fixable tid={task.id} k={slot} src={text}>{children}</Fixable> : children;
+}
+
 function WrittenSlot({ task, index }: { task: TaskData; index: number }) {
+  const locked = useContext(PublishedSlots);
   const { t } = useT();
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
   const key = String(index);
@@ -1238,10 +1259,10 @@ function WrittenSlot({ task, index }: { task: TaskData; index: number }) {
   return (
     <div className="mt-2 flex flex-col gap-2">
       <DifficultySlot index={index} />
-      <Fixable tid={task.id} k={key} src={text} rows={6}>
-        <AnswerTextarea fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+      <PlanSlot task={task} slot={key} text={text}>
+        <AnswerTextarea readOnly={locked.includes(key)} fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
-      </Fixable>
+      </PlanSlot>
       <AnswerDiscussion taskId={task.id} row={key} value={text} />
     </div>
   );
@@ -1571,6 +1592,7 @@ function TaskContent({ task, teacherPreview }: { task: TaskData; teacherPreview?
 }
 
 function Open({ task }: { task: TaskData }) {
+  const locked = useContext(PublishedSlots);
   const { t } = useT();
   const p = parse("open", task.content);
   const [val, setVal] = useSlot<Record<number, string>>(task.id, "val", {});
@@ -1578,7 +1600,7 @@ function Open({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.kind === "lines" && p.items.map((q, i) => (
         <div key={i}><div className="mb-1.5"><DifficultySlot index={i} />{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
-          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea fit className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
+          <AnswerTextarea readOnly={locked.includes(String(i))} fit className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} />
           <AnswerDiscussion taskId={task.id} row={String(i)} value={val[i]} /></div>
       ))}
       <span className="hint">{t("tk.teacherChecks")}</span>
@@ -1587,6 +1609,7 @@ function Open({ task }: { task: TaskData }) {
 }
 
 function Essay({ task }: { task: TaskData }) {
+  const locked = useContext(PublishedSlots);
   const { t } = useT();
   const [v, setV] = useSlot<string>(task.id, "text", "");
   const words = v.trim() ? v.trim().split(/\s+/).length : 0;
@@ -1594,10 +1617,8 @@ function Essay({ task }: { task: TaskData }) {
   return (
     <div className="flex flex-col gap-2">
       {task.content && <Rich text={task.content} />}
-      <Fixable tid={task.id} k="text" src={v} rows={6}>
-        <AnswerTextarea fit className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <AnswerTextarea readOnly={locked.includes("text")} fit className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
-      </Fixable>
       <AnswerDiscussion taskId={task.id} row="text" value={v} />
     </div>
   );
@@ -1630,6 +1651,23 @@ function FixCol({ title, text, children }: { title: string; text: string; childr
 }
 export const WritingReviewCtx = createContext(false);
 
+/** A separate feedback panel, never a replacement for the learner's input. */
+export function WritingCorrections({ tid, values, teacher }: { tid: string; values: Record<string, string>; teacher: boolean }) {
+  const { lang } = useT();
+  const [corr] = useSlot<Record<string, string>>(tid, "corr", {});
+  const [sent] = useSlot<Record<string, string>>(tid, "corrSent", {});
+  const entries = Object.entries(values).filter(([k, text]) => teacher ? text.trim() || corr[k] !== undefined : sent[k] !== undefined);
+  if (!entries.length) return null;
+  return <details className="mt-2 small" data-writing-feedback>
+    <summary>{teacher ? (lang === "ru" ? "Редактировать текст для ученика" : "Edit feedback text")
+      : (lang === "ru" ? "Правки преподавателя" : "Teacher feedback")}</summary>
+    {entries.map(([k, text]) => <div key={k}>
+      {Object.keys(values).length > 1 && <b>{lang === "ru" ? "Ответ" : "Answer"} {Number(k) + 1}</b>}
+      <Fixable tid={tid} k={k} src={text}>{null}</Fixable>
+    </div>)}
+  </details>;
+}
+
 function Fixable({ tid, k, src, rows = 6, children }: { tid: string; k: string; src: string; rows?: number; children: React.ReactNode }) {
   const { t } = useT();
   const role = useTaskRole();
@@ -1645,13 +1683,13 @@ function Fixable({ tid, k, src, rows = 6, children }: { tid: string; k: string; 
   const seen = useRef(shown);
   useEffect(() => { if (!teacher && shown !== undefined && shown !== seen.current) { seen.current = shown; setOn(true); } }, [shown, teacher]);
   if (role === "guest" || !has || (teacher && writingReview)) return <>{children}</>;
-  const toggle = (
+  const toggle = children !== null && (
     <label className="tk-fixswitch">
       <span>{t("tk.fixToggle")}</span>
       <span className="switch"><input type="checkbox" checked={on} onChange={(e) => { const v = e.target.checked; setOn(v); if (v && teacher && draft === undefined) setCorr((c) => ({ ...c, [k]: src })); }} /><span /></span>
     </label>
   );
-  if (!on) return <>{children}{toggle}</>;
+  if (!on && children !== null) return <>{children}{toggle}</>;
   const right = teacher ? draft ?? src : shown ?? "";
   const changed = teacher && draft !== undefined && draft !== shown;
   return (
