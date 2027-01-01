@@ -48,17 +48,20 @@ async function main() {
     }
     const a = await pupil(0), b = await pupil(1);
     const cards = (sid: string) => supportCards(db, teacher.id, [sid]);
-    async function accept({ student, user }: typeof a, slotId: string, changed = true) {
+    async function accept({ student, user }: typeof a, slotId: string, changed = true, exercise = task) {
+      const key = exercise.type === "essay" ? "text" : "0";
+      const payload: Prisma.InputJsonObject = key === "text" ? { text: "One" } :
+        { val: { 0: "One" }, ...(exercise.type === "mark" ? { sel: { 0: 2 } } : {}) };
       const lesson = await db.lessonInstance.create({
         data: { teacherId: teacher.id, studentId: student.id, groupId: group.id, slotId, templateId: template.id,
-          startsAt: new Date(), status: "DONE", finishedAt: new Date(), homework: { create: { taskIds: [task.id], manual: true } },
-          answers: { create: [{ taskId: task.id, studentId: student.id, payload: { text: "One" }, status: "NEEDS_REVIEW" }] } },
+          startsAt: new Date(), status: "DONE", finishedAt: new Date(), homework: { create: { taskIds: [exercise.id], manual: true } },
+          answers: { create: [{ taskId: exercise.id, studentId: student.id, payload, status: "NEEDS_REVIEW" }] } },
       });
-      const feedback = { [task.id]: { correct: false, note: "Revise", fields: { text: { text: "One", spans: [] } } } };
+      const feedback = { [exercise.id]: { correct: false, note: "Revise", fields: { [key]: { text: "One", spans: [] } } } };
       assert.equal((await changeWritingHomework(lesson.id, teacher, { type: "return", version: 0, feedback, allowMissing: false })).status, 200);
       const visible = async () => (await cards(student.id)).get(student.id)?.lessonId === lesson.id;
       assert.equal(await visible(), false);
-      const revision = { type: "revision" as const, taskId: task.id, values: { text: changed ? "Two" : "One" } };
+      const revision = { type: "revision" as const, taskId: exercise.id, values: { [key]: changed ? "Two" : "One" } };
       assert.equal((await changeWritingHomework(lesson.id, user, { ...revision, version: 1, submit: false })).status, 200);
       assert.equal(await visible(), false);
       assert.equal((await changeWritingHomework(lesson.id, user, { ...revision, version: 2, submit: true })).status, 200);
@@ -262,6 +265,29 @@ async function main() {
     assert.equal(await db.delivery.count({ where: { userId: c.user.id } }), 0);
     assert.equal((await supportLinks(c.user, [pending])).size, 1);
     assert.equal((await supportLinks(b.user, [pending])).size, 0);
+    process.env.HOMEWORK_CHEERS = "on";
+    // Material slots use the same return/resubmit/accept path as other written work.
+    for (const [index, type] of ["text", "video", "audio", "link", "mark", "vocab", "wordset"].entries()) {
+      const learner = await pupil(10 + index);
+      const sid = learner.student.id;
+      const material = await db.task.create({ data: { templateId: template.id, type, title: type,
+        section: "homework", content: "Read a sentence.", options: { answer: true } } });
+      const revised = await accept(learner, randomUUID(), true, material);
+      const card = (await cards(sid)).get(sid);
+      assert.ok(card, type);
+      assert.equal(card.lessonId, revised.id, type);
+      assert.ok(await decideSupport(teacher.id, sid, card.id, "show"));
+      const grant = () => decideSupport(teacher.id, sid, card.id, { name: "Synthetic", why: "Private", external: false });
+      await db.task.update({ where: { id: material.id }, data: { options: { answer: false } } });
+      assert.equal((await cards(sid)).size, 0, type);
+      assert.equal(await grant(), null, type);
+      await db.task.update({ where: { id: material.id }, data: { options: { answer: true } } });
+      assert.ok(await grant(), type);
+      assert.equal((await supportLinks(learner.user, [card])).get(card.id), homeworkComparisonUrl(revised.id, material.id, 0), type);
+      assert.equal((await supportLinks(a.user, [card])).size, 0, type);
+    }
+    assert.equal(await db.delivery.count({ where: { userId: { in: userIds } } }), 0);
+    console.log("P3 material revisions, stale grants and private comparison links OK");
     console.log("P3 isolated demo, stale link, in-app only and disabled mode OK");
     console.log("P3 rules, group isolation, publication, limits, decisions and duplicate requests OK");
   } finally {

@@ -12,6 +12,8 @@ import { activity } from "../homework-milestones";
 import { homeworkTaskDone, isAssignedHomeworkTask, isHomeworkDraft } from "../homework-review";
 import { readWritingWork, writingComplete, writingValues } from "../homework-writing";
 import { classroomHomework, homeworkTaskIds } from "../class/homework-template";
+import { ALL_TYPES } from "../tasks/catalog";
+import { supportsMaterialAnswer } from "../tasks/image-answer";
 import { supportPrefix, supportWeek, type SupportCard } from "./homework-support-rules";
 
 type Client = Prisma.TransactionClient;
@@ -81,12 +83,21 @@ function acceptedRevision(row: Source, now: number): SupportCard | undefined {
     batch: assignment.batches.find(b => b.taskIds.includes(task.id))?.id, title: task.title, later: false };
 }
 
+// A Speaking plan is auxiliary. Only a replacement recording can qualify.
+const materialTypes = ALL_TYPES.filter(type => type !== "speak" && supportsMaterialAnswer(type));
+
 function sources(teacherId: string, ids: string[]): Prisma.AnswerWhereInput {
   return {
     studentId: { in: ids }, status: "REVIEWED",
     student: { teacherId, status: "ACTIVE", teacher: { blockedAt: null } },
     lessonInstance: { teacherId, status: { in: ["PLANNED", "DONE"] }, homework: { isNot: null } },
-    task: { type: { in: ["essay", "open", "translate", "transform", "record", "speak", "image"] }, template: { unit: { course: { teacherId } } } },
+    task: {
+      template: { unit: { course: { teacherId } } },
+      OR: [
+        { type: { in: ["essay", "open", "translate", "transform", "record", "speak", "image"] } },
+        { type: { in: materialTypes }, options: { path: ["answer"], equals: true } },
+      ],
+    },
   };
 }
 
