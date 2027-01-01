@@ -120,7 +120,7 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 function answerHasContent(payload: Record<string, unknown>) {
-  const skip = new Set(["gnotes", "corr", "corrSent", "worked", "checked", "hist", "tries", "rounds"]);
+  const skip = new Set(["gnotes", "corr", "corrSent", "worked", "checked", "hist", "tries", "gapRule", "rounds"]);
   const meaningful = (value: unknown): boolean => {
     if (typeof value === "string") return !!value.trim();
     if (typeof value === "number" || typeof value === "boolean") return true;

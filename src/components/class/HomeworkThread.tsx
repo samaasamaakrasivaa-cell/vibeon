@@ -19,6 +19,8 @@ type View = { messages: DiscussionMessage[]; unread: number };
 
 type ThreadProps = {
   taskId: string; row: string; answered?: boolean; legacy?: string; label?: string; openRequest?: number; hideTrigger?: boolean;
+  flag?: { control: React.ReactNode; marked: boolean; failed: boolean } | null;
+  index?: number;
   attempts?: { dots: boolean[]; history: React.ReactNode };
 };
 
@@ -27,10 +29,10 @@ export function HomeworkThread(props: ThreadProps) {
   return discussion ? <Thread key={`${discussion.lessonId}:${props.taskId}:${props.row}:${discussion.role}`} {...props} discussion={discussion} /> : null;
 }
 
-function Thread({ discussion, taskId, row, answered, legacy, label, openRequest = 0, attempts, hideTrigger }: ThreadProps & {
+function Thread({ discussion, taskId, row, answered, legacy, label, openRequest = 0, attempts, hideTrigger, flag, index }: ThreadProps & {
   discussion: NonNullable<React.ContextType<typeof HomeworkDiscussionContext>>;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const pane = useId();
   const summary = discussion.summaries[taskId]?.[row];
   const [open, setOpen] = useState(false);
@@ -48,7 +50,7 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
   const unread = (summary?.count ?? 0) <= seen ? 0 : summary?.unread ?? 0;
   const endpoint = `/api/homework/${discussion.lessonId}/discussion`;
   const target = new URLSearchParams({ taskId, row }).toString();
-  const canComment = teacher ? answered || !!count || openRequest > 0 : count > 0;
+  const canComment = teacher ? !!flag || answered || !!count || openRequest > 0 : count > 0;
   const visible = canComment || (attempts && (teacher || answered || attempts.dots.length > 0));
   const compact = !!attempts;
 
@@ -144,11 +146,13 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
       {!view && !error && <span className="small muted" role="status">Открываем переписку…</span>}
   </>;
 
-  if (attempts) return <span className="tk-tries">
+  if (attempts) return <span className={flag ? "tk-tries tk-gap-menu" : "tk-tries"}>
     <button ref={setTrigger} className={`tk-tries-dots${count ? " noted" : ""}${unread ? " unread-note" : ""}`}
-      type="button" title={title} aria-label={title} aria-expanded={open} aria-controls={pane} popoverTarget={pane}>
+      data-difficulty={flag ? index : undefined} data-marked={flag?.marked} aria-invalid={flag?.failed}
+      type="button" title={title} aria-label={flag?.marked ? title + (lang === "en" ? " · Difficulty marked" : " · Отмечено затруднение") : title} aria-expanded={open} aria-controls={pane} popoverTarget={pane}>
       {[0, 1, 2].map((index) => <i key={index} aria-hidden="true"
         className={index >= attempts.dots.length ? undefined : attempts.dots[index] ? "ok" : "bad"} />)}
+      {flag?.marked && <span aria-hidden="true" className="tk-flag-badge">⚑</span>}
     </button>
     {trigger && createPortal(<div ref={popover} id={pane} className="hw-discussion-panel hw-gap-popover" popover="auto"
       role="dialog" aria-label={title} onBeforeToggle={(event) => {
@@ -161,6 +165,10 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
         </button>
       </header>
       {open && attempts.history}
+      {open && flag?.control}
+      {flag && canComment && <button className="tk-comment-toggle" type="button" onClick={() => inputRef.current?.focus()}>
+        {lang === "en" ? "Add comment" : "Добавить комментарий"}
+      </button>}
       {canComment && conversation}
     </div>, trigger.ownerDocument.body)}
   </span>;

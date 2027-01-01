@@ -1,3 +1,4 @@
+import { videoState } from "@/lib/live/video";
 import { journal } from "@/lib/live/journal";
 import { learnerRoomEvent } from "@/lib/class/room-recovery";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
@@ -82,7 +83,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       // раз в 20 секунд — пинг; заодно напоминаем всем, кто в классе (если чьё-то событие о входе потерялось)
       let lastPing = opened;
       const ping = setInterval(() => {
-        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: confirmed(ch) }); void sendPlatformPresence();
+        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: confirmed(ch), videoVersion: videoState(acc.host.id)?.version ?? "" }); void sendPlatformPresence();
           if (Date.now() - lastPing > 26000) journal(acc.host.id, user.id, acc.role, "heartbeat", Date.now() - lastPing, 0, trace);
           lastPing = Date.now();
         } catch {
