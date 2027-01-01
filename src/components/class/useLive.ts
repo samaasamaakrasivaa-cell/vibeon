@@ -4,7 +4,7 @@ import type { Report } from "./roomReport";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Handler = (event: string, data: Record<string, unknown>) => void;
-const EVENTS = ["door", "delivery", "writingPublished", "meeting", "homeworkReady", "answer", "live", "classPosition", "classPositionRequest", "hw", "board", "imageAnnotationsChanged", "chat", "chatRead", "note", "question", "review", "word", "presence", "platformPresence", "reload", "finished", "reset", "snote", "point", "notepoint", "cheer", "retry", "goto"];
+const EVENTS = ["videoChanged", "door", "delivery", "writingPublished", "meeting", "homeworkReady", "answer", "live", "classPosition", "classPositionRequest", "hw", "board", "imageAnnotationsChanged", "chat", "chatRead", "note", "question", "review", "word", "presence", "platformPresence", "reload", "finished", "reset", "snote", "point", "notepoint", "cheer", "retry", "goto"];
 
 /** Подключение к классу: события с сервера (SSE) и отправка действий. Переподключается само. */
 export function useLive(lessonId: string, report: Report, onEvent: Handler, onConnect?: () => void) {

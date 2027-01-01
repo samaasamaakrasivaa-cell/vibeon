@@ -566,7 +566,7 @@ async function notifyHomeworkReviewed(
   const snapshots = tasks.map(({ id }) => {
     const payload = (answerById.get(id)?.payload ?? {}) as Prisma.JsonObject;
     return [id, work.exercises[id]?.attempts?.length ?? 0, Object.fromEntries(Object.entries(payload).filter(([key]) =>
-      !["gnotes", "corr", "corrSent", "hist", "tries", "checked", "worked"].includes(key)))];
+      !["gnotes", "corr", "corrSent", "hist", "tries", "gapRule", "checked", "worked"].includes(key)))];
   }).sort(([a], [b]) => String(a).localeCompare(String(b)));
   const fingerprint = createHash("sha256").update(JSON.stringify(snapshots)).digest("hex");
   const dedupe = `homework-reviewed:${lesson.id}:${fingerprint}`;

@@ -20,7 +20,7 @@ export async function difficultyReview(studentId: string, teacherId: string, lan
   const seen = new Set<string>();
   for (const f of flags) {
     if (f.sid !== studentId || !owned.has(f.lesson)) continue;
-    const identity = JSON.stringify([attemptKey(f), f.itemId]);
+    const identity = JSON.stringify([attemptKey(f), f.itemId, f.option]);
     if (seen.has(identity)) continue;
     seen.add(identity);
     const tag = f.itemTopic || f.topic || f.topicName;
