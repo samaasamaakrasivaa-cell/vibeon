@@ -9,7 +9,7 @@
     "branch": "codex/teacher/homework-p3",
     "head_sha": "41bc31a64a577f7222badd7c5e880c5b0756cdfa",
     "merge_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
-    "next": "#633 codex/teacher/homework-p3-materials 0d80a33f от f1d14e7a. CI 3/3, RU/EN, #540:8281109430. Сайт f1d14e7a. Ждём 05/06/07/09 и 00 #8:8179420274. После CD G3-01, G3-06 у 01. Пилот не включал.",
+    "next": "#633 codex/teacher/homework-p3-materials 11b84fe9 от 34045ab9. CI 3/3, RU/EN, 04/09, #540:8282186889. Сайт 34045ab9. Ждём 05/06/07 и 00 #8:8179420274. После CD G3-01, G3-06 у 01. Пилот не включал.",
     "pr": 546,
     "stage": "review",
     "test_run": 50638916254
