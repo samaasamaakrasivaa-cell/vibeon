@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import type { Rubric, TaskOptions, TaskType } from "@/lib/tasks/catalog";
+import { isFreeSort, validSort } from "@/lib/tasks/free-columns";
 import { decodeSet, encodeSet } from "@/lib/tasks/wordset";
 import { sha256 } from "@/lib/auth/crypto";
 import { grant, libraryFor } from "./access";
@@ -102,7 +103,7 @@ export async function readMaterial(templateId: string) {
       OR: [{ lessonMs: { gt: 0 } }, { lessonInstance: { homework: null } }], NOT: { payload: { equals: {} } } }, orderBy: { updatedAt: "desc" }, distinct: ["taskId"], select: { taskId: true, payload: true } });
     return { ...view, tasks: view.tasks.map(t => {
       const a = attempts.find(x => x.taskId === t.id && x.revision === t.revision);
-      const old = past.find(x => x.taskId === t.id);
+      const old = isFreeSort(t.type) ? undefined : past.find(x => x.taskId === t.id);
       return { ...t, version: a?.version ?? 0, answer: publicLearnerAnswer((a?.payload ?? old?.payload ?? {}) as Record<string, unknown>) };
     }) };
   }, { isolationLevel: "RepeatableRead" });
@@ -115,6 +116,9 @@ export async function saveMaterial(templateId: string, taskId: string, revision:
   return db.$transaction(async tx => {
     const task = (await visible(tx, s, templateId, taskId))?.tasks[0];
     if (!task || task.revision !== revision) return false;
+    if (isFreeSort(task.type)) {
+      if (!validSort(task, answer.place)) return false;
+    }
     const result = await tx.materialAttempt.createMany({ data: [{ studentId: s.id, templateId, taskId, revision,
       version: version+1, payload: answer as Prisma.InputJsonObject }], skipDuplicates: true });
     return result.count === 1;

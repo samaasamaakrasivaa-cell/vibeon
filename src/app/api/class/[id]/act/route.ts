@@ -25,6 +25,7 @@ import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkAttempt } from "@/lib/homework-attempt";
 import { checkedHomework } from "@/lib/homework-self-check";
+import { isFreeSort, validSort } from "@/lib/tasks/free-columns";
 import { buttonTest, testRecoveryFields, testRoundToken, validTestSelections } from "@/lib/tasks/test-result";
 import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
@@ -285,6 +286,15 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       const carried = !assigned && task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
       const previousPayload = (prev?.payload ?? {}) as Prisma.JsonObject;
+      if (isFreeSort(task.type) && !(teacher && key === "worked")) {
+        if (teacher || key !== "place" || !Object.hasOwn(body, "expected") || !validSort(task, body.value)) return bad("placement");
+        const prior = previousPayload.place;
+        if (body.testRound !== testRoundToken(previousPayload) || assigned !== (body.homework === true) ||
+            prev?.status === "REVIEWED" || (validSort(task, prior) && prior.finished &&
+            !isDeepStrictEqual(prior, body.value))) {
+          return NextResponse.json({ ok: false, error: "stale field" }, { status: 409 });
+        }
+      }
       // A checked multiple-choice test is a committed result, not a mutable draft.
       // Old clients may still send checked=true without a snapshot; our newer client
       // sends the exact selected options in the same transaction. The pass token
@@ -306,7 +316,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         if (key === "ans" && !validTestSelections(task, body.value)) return bad("test answers");
         if (key === "checked" && body.value !== true) return bad("test check");
       }
-      if (assigned && !teacher && Object.hasOwn(body,"expected") &&
+      if ((assigned || isFreeSort(task.type)) && !teacher && Object.hasOwn(body,"expected") &&
           !isDeepStrictEqual(previousPayload[key] ?? null,body.expected) &&
           !isDeepStrictEqual(previousPayload[key] ?? null,body.value ?? null)) {
         return NextResponse.json({ok:false,error:"stale field"},{status:409});
@@ -351,7 +361,8 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
           data: { live: json({ ...(current.live as object), [writingLiveKey]: writing }) } });
       }
       const arrowStatus = writing ? reviewedArrowStatus(task, payload, writing) : null;
-      const status = plan ? prev?.status ?? "DRAFT" : explicit && payload.hwDraft ? "DRAFT" :
+      const status = isFreeSort(task.type) && key === "place"
+        ? (body.value.finished ? "SUBMITTED" : "DRAFT") : plan ? prev?.status ?? "DRAFT" : explicit && payload.hwDraft ? "DRAFT" :
         explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : (assigned && checkedHomework(task, payload)) || (key === "checked" && body.value)
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: {
@@ -381,7 +392,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
         speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;
       afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid, hwDraft: !!payload.hwDraft,
-        ...(test ? { testRound: testRoundToken(previousPayload) } : {}),
+        ...(test || isFreeSort(task.type) ? { testRound: testRoundToken(previousPayload) } : {}),
         ...(testChoices ? { testAnswers: payload.ans } : {}),
         ...(writingChanged || transcriptChanged ? { writingChangedAt: Date.now() } : {}) }));
       const reviewer = tg.teacherId;
@@ -454,7 +465,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
           readHomeworkBatches(item.live).some((batch) => batch.taskIds.includes(taskId))))) return false;
         // The group-wide legacy reset deletes answers. Checked tests must use
         // the individual retry path, which keeps every previous pass intact.
-        if (buttonTest(task) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
+        if ((buttonTest(task) || isFreeSort(task.type)) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
         await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
         for (const id of ids) await resetDifficulty(tx, user.id, id, taskId);
         return true;
@@ -520,6 +531,9 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         const prev = carried ? { payload: carried.payload } : prev0;
         const p = ((prev?.payload as Record<string, unknown>) ?? {});
         const test = buttonTest(task);
+        if (isFreeSort(task.type) && (body.testRound !== testRoundToken(p) ||
+            (carried?.status ?? prev0?.status) === "REVIEWED" || prev0?.teacherReview || prev0?.aiDraft))
+          return NextResponse.json({ ok: false, error: "stale field" }, { status: 409 });
         if (test && (Object.hasOwn(body, "testRound") || typeof p.testPass === "string") && body.testRound !== testRoundToken(p))
           return NextResponse.json({ ok: false, error: "test attempt changed", testResult: testRecoveryFields(p, teacher) }, { status: 409 });
         // A published review belongs to that historical work. Do not copy
@@ -531,7 +545,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
         if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true, ...(test ? { testResult: testRecoveryFields(p, teacher) } : {}) });
         const priorRounds = Array.isArray(p.rounds) ? p.rounds : [];
         const allRounds = [...priorRounds, { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }];
-        const rounds = test ? allRounds : allRounds.slice(-10);
+        const rounds = test || isFreeSort(task.type) ? allRounds : allRounds.slice(-10);
         const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds,
           ...(test ? { testPass: randomUUID() } : {}) };
         await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
@@ -975,6 +989,7 @@ async function act(req: NextRequest, params: Promise<{ id: string }>, observe: (
       const taskId = str(body.taskId, 60);
       const task = await db.task.findUnique({ where: { id: taskId } });
       if (!task || !await classTaskCanBeUsed(task, tg.id, true)) return bad("task");
+      if (isFreeSort(task.type)) return bad("ungraded");
       const rid = str(body.aiReviewId, 40);
       const speechReview = (task.type === "record" || task.type === "speak") && body.aiReviewId !== undefined;
       if (speechReview && (!rid || rid !== body.aiReviewId ||

@@ -1,6 +1,7 @@
 // Импорт готового урока или курса из JSON (например, подготовленного Claude по PDF) — без ИИ-разбора на платформе.
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
+import { isFreeSort } from "@/lib/tasks/free-columns";
 import { supportsMaterialAnswer } from "@/lib/tasks/image-answer";
 import { invalidErrorLine } from "./homework-shape";
 import { HOWTO, cleanHomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskOptions, type TaskType } from "./catalog";
@@ -62,6 +63,13 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   const tags = cleanTags(o.tags);
   if (tags) r.tags = tags;
   if (type === "textorder" && Array.isArray(o.fixed)) r.fixed = [...new Set(o.fixed.filter(v => Number.isInteger(v) && v >= 0 && v < 200))].sort((a,b) => a-b);
+  if (isFreeSort(type)) {
+    delete r.checkMode;
+    delete r.teacherKey;
+    delete r.check;
+    delete r.aipre;
+    delete r.ai;
+  }
   return r;
 }
 

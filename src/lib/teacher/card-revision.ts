@@ -1,3 +1,4 @@
+import { isFreeSort } from "@/lib/tasks/free-columns";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -123,6 +124,7 @@ export async function cardRevision(
           answer.teacherReview ||
           answer.aiDraft ||
           answer.attempts ||
+          (isFreeSort(card.type) && object(payload.place).finished === true) ||
           payload.checked ||
           payload.talkFinished ||
           payload.gnotes ||

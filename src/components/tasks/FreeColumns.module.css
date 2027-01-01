@@ -1,0 +1,155 @@
+.board,
+.grid,
+.bin {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+}
+.bin {
+  align-content: start;
+  padding: 12px;
+  border: 1px solid #9086bc55;
+  border-radius: 14px;
+  background: #8972da0a;
+}
+.board input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.tiles > * {
+  min-width: 0;
+  padding: 9px 12px;
+  background: var(--card, #fff);
+  color: inherit;
+  border: 1px solid #9086bc66;
+  border-radius: 10px;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tiles button {
+  min-height: 44px;
+  cursor: pointer;
+}
+.tiles button[aria-pressed="true"],
+.board button:focus-visible {
+  outline: 2px solid #8261da;
+  outline-offset: 2px;
+  background: #9770fe1a;
+}
+.board button {
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+}
+.ranking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
+  gap: 8px;
+}
+.ranking li {
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  gap: 10px;
+  border: 1px solid #9086bc55;
+  border-radius: 12px;
+  background: #8972da0a;
+}
+.ranking li[data-movable="true"] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ranking li[data-movable="true"] > b {
+  touch-action: none;
+  min-width: 40px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #8972da18;
+}
+.ranking li[data-dragging="true"] {
+  background: #8972da24;
+  cursor: grabbing;
+}
+.ranking li[data-over="true"] {
+  outline: 2px solid #8261da;
+}
+.ranking li > span {
+  flex: 1;
+  min-width: 0;
+}
+.ranking li > div {
+  display: flex;
+  gap: 4px;
+}
+.ranking li button {
+  width: 44px;
+  min-height: 44px;
+  font-size: 20px;
+  padding: 0;
+}
+.ranking li button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.head,
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.head {
+  justify-content: space-between;
+}
+.head strong {
+  flex: 1;
+  min-width: 0;
+}
+.board .plus {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  border: 1px solid #9086bc66;
+  background: #9770fe19;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.board button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.composer input {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.edit {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.edit button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
