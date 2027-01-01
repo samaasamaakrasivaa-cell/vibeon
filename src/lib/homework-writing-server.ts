@@ -133,7 +133,7 @@ export function savedHomeworkDone(data: NonNullable<Awaited<ReturnType<typeof lo
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
   const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey, batch } = data;
   return {
-    linkedCriteria: process.env.EGE_LINKED_SOURCE === "1", id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
+    ege37Enabled: process.env.EGE_WRITING_37 === "1", linkedCriteria: process.env.EGE_LINKED_SOURCE === "1", id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
     outstanding: data.assigned.filter((task) => priorityState(lesson.live,task.id,work.history?.[task.id]?.length??0).priority==="essential" && (savedHomeworkDone(data, task) === false ||
       work.exercises[task.id]?.state === "returned")).map(({ id }) => id),

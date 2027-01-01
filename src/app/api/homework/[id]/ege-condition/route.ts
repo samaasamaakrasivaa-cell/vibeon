@@ -38,7 +38,7 @@ export async function POST(request: Request, { params }: Context) {
     const data = await loadWritingHomework(db, id, user, selection);
     const scope = data && await writingEgeConditionScope(db, data, command.taskId, command.slot);
     if (!scope) return reply(404);
-    const preview = await readEgeCondition(db, scope, command.sourceId);
+    const preview = await readEgeCondition(db, command.profile === "37" && process.env.EGE_WRITING_37 === "1" ? { ...scope, letter: true } : scope, command.sourceId);
     if (!preview) return reply(404);
     const latest = await loadWritingHomework(db, id, user, selection);
     const currentScope = latest && await writingEgeConditionScope(db, latest, command.taskId, command.slot);

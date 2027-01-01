@@ -1,0 +1,45 @@
+.box {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.box fieldset,
+.box section > div {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  min-width: 0;
+  padding: 12px 0;
+}
+.box label {
+  display: block;
+  font-size: 14px;
+}
+.box input:not([type="checkbox"]),
+.box textarea,
+.box select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+  font: inherit;
+}
+.box img {
+  max-width: 100%;
+}
+.box button {
+  white-space: normal;
+  max-width: 100%;
+}
+.letter {
+  white-space: pre-wrap;
+}
+.letter span {
+  opacity: 0.58;
+}

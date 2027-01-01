@@ -21,7 +21,7 @@ import { imageAnswerOn } from "./tasks/image-answer";
 const writingConditionTask = (task: { type: string; options?: unknown }) => task.type === "essay" || imageAnswerOn(task);
 
 type Material = Pick<Task, "id" | "type" | "templateId" | "title" | "content" | "options" | "order" | "section" | "hidden" | "rubricId">;
-export type Scope = { linkedSlide?: number; speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
+export type Scope = { letter?: boolean; linkedSlide?: number; speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
   sectionTitles?: Map<string, string>; numbers?: Map<string, number>; positions?: Map<string, number> };
 type ClassHomework = ReturnType<typeof classroomHomework>;
 const allowedTypes = new Set(["text", "info", "note", "image"]);
@@ -63,7 +63,7 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   const linkedSlide = imageAnswerOn(currentEssay)
     ? carousel ? slot && /^(0|[1-9]\d{0,3})$/.test(slot) ? Number(slot) : undefined : 0
     : images(currentEssay).length === 1 ? 0 : undefined;
-  if (process.env.EGE_LINKED_SOURCE === "1" && carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
+  if ((process.env.EGE_LINKED_SOURCE === "1" || process.env.EGE_WRITING_37 === "1") && carousel && slot !== undefined && (linkedSlide === undefined || !pictures[linkedSlide])) return null;
   const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}` + (process.env.EGE_LINKED_SOURCE === "1" && carousel && slot ? ":slide:" + slot : "");
   const previous = await client.aiCache.findUnique({ where: { key }, select: { value: true } });
   const saved = egeConditionConfirmation.safeParse(previous?.value);
@@ -268,6 +268,9 @@ export async function conditionCards(client: Prisma.TransactionClient, scope: Sc
 
 export function linkedSource(scope: Scope, cards: SourceCard[]) {
   // Only the target itself can be automatic. Ranked neighbours are manual choices.
+  if (scope.letter && scope.essay.type === "essay" && !images(scope.essay).length &&
+      /(?:three|3)\s+questions/iu.test(scope.essay.content) && /100\s*[-–—]\s*140/u.test(scope.essay.content))
+    return lessonSourceId([{ taskId: scope.essay.id, slide: -1 }]);
   const slide = scope.linkedSlide;
   const pictures = (scope.essay.options as TaskOptions | null)?.images;
   if (slide === undefined || (Array.isArray(pictures) && pictures.some(p => typeof p?.src !== "string" || !p.src))) return;
@@ -338,7 +341,7 @@ async function readSelectedSources(scope: Scope, details: SourceDetails & { part
     if (table !== null) tables.push(table || extractEgeConditionData(output.text, false));
   }
   const combined = parts.join("\n\n");
-  const text = scope.speaking4 ? combined : normalizeWriting38Prompt(combined);
+  const text = scope.speaking4 || scope.letter ? combined : normalizeWriting38Prompt(combined);
   const data = scope.speaking4 ? "" : mergeEgeConditionTables(tables);
   return { sourceRevision: details.sourceRevision, originalText, originalImages, text, data,
     ...(scope.speaking4 ? {} : { variant: inferEgeConditionVariant(text, aligned && !!data) }) };

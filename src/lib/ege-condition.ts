@@ -32,7 +32,7 @@ export type EgeConditionPreview = {
   variant?: Ege38Condition["variant"];
 };
 export const egeConditionCommand = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("read"), taskId: id, slot: id.optional(), batchId: id.optional(), sourceId: egeSourceId }),
+  z.object({ action: z.literal("read"), profile: z.literal("37").optional(), taskId: id, slot: id.optional(), batchId: id.optional(), sourceId: egeSourceId }),
   z.object({ action: z.literal("confirm"), taskId: id, slot: id.optional(), batchId: id.optional(), sourceId: egeSourceId,
     sourceRevision: egeConditionRevision, expectedBinding: z.string().uuid().optional(), condition: ege38Condition }),
 ]);
