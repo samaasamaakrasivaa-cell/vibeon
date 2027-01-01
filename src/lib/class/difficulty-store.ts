@@ -47,7 +47,10 @@ export async function displayDifficulties(tx: Prisma.TransactionClient, userId: 
       select: { id: true, type: true, content: true, options: true } });
     const lookup = new Map(tasks.map(task => {
       const items = difficultyItems(task);
-      return [task.id, new Map(itemIdentities(task.type, items).map((id, i) => [id, i]))];
+      const indices = new Map(itemIdentities(task.type, items).map((id, i) => [id, i]));
+      // A whole-task observation covers every row, even when just the last one changed.
+      indices.set(itemIdentities(task.type, [items])[0], 0);
+      return [task.id, indices];
     }));
     for (const f of legacy) {
       const index = lookup.get(f.task)?.get(f.itemId);

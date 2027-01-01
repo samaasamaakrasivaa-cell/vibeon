@@ -8,7 +8,7 @@ export type DifficultyAttempt = {
 };
 export type Difficulty = DifficultyAttempt & {
   id: string; at: string; title: string; type: string; index: number;
-  itemId: string; archived?: boolean; topic?: string; topicName?: string; itemTopic?: string;
+  itemId: string; option?: number; whole?: boolean; archived?: boolean; topic?: string; topicName?: string; itemTopic?: string;
 };
 export type DifficultySnapshot = { flags: Difficulty[]; resets: Record<string, string> };
 export const attemptKey = (a: DifficultyAttempt) => JSON.stringify([
@@ -35,4 +35,12 @@ export function difficultyItems(task: { type: string; content: string; options: 
     case "mark": return p.lines;
     default: return [];
   }
+}
+
+// Preserve row identities for old observations. A new whole-task flag has no row topic.
+export const hasFeedbackMenu = (type: string) =>
+  ["gap", "drag", "dropdown", "errors", "transform", "translate", "test"].includes(type);
+
+export function wholeDifficulty(task: { type: string; content: string; options: unknown }) {
+  return !hasFeedbackMenu(task.type) && difficultyItems(task).length > 0;
 }

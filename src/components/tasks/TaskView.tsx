@@ -1,5 +1,5 @@
 "use client";
-import { DifficultyContext, DifficultySlot, DifficultyPair } from "./DifficultySlot";
+import { DifficultyContext, DifficultySlot, DifficultyPair, useTestFeedback } from "./DifficultySlot";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
 import { PlanReviewCtx, PlanReview } from "./PlanReview";
@@ -42,19 +42,21 @@ type Try = { v: string; ok: boolean };
  *  Ученик видит свои попытки и комментарий учителя, но не правильный ответ и не поле комментария.
  *  Три точки вертикально рядом с ответом: серые — попыток нет, красная — неверная, зелёная — верная.
  *  Нажать — какие варианты ученик вводил по очереди и комментарий учителя к этому ответу (его видит ученик). */
-function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
+function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex, option, wrong }: {
+  option?: number; wrong?: boolean;
   gapIndex?: number;
   hist?: Try[]; answer: string; tid: string; k: string; noKey?: boolean; comment?: { label: string; answered: boolean };
 }) {
   const { t, lang } = useT();
   const role = useTaskRole();
   const renderFlag = useContext(DifficultyContext);
-  const flag = gapIndex === undefined ? null : renderFlag?.(gapIndex, true);
+  const flag = gapIndex === undefined ? null : renderFlag?.(gapIndex, true, option);
   const [editing, setEditing] = useState(false);
   const key = useKey();
   const discussion = useContext(HomeworkDiscussionContext);
   const [notes, setNotes] = useSlot<Record<string, string>>(tid, "gnotes", {});
-  const note = discussion ? "" : notes[k] ?? "";
+  const thread = discussion && option === undefined;
+  const note = thread ? "" : notes[k] ?? "";
   const [open, setOpenRaw] = useState(false);
   const [draft, setDraft] = useState(note);
   const box = useRef<HTMLSpanElement>(null);
@@ -105,7 +107,7 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
   if (role === "guest") return null;
   const student = role === "student";
   const dots = hist.length <= 3 ? hist : [hist[0], hist[1], hist[hist.length - 1]];
-  const gapMenu = gapIndex !== undefined && !discussion;
+  const gapMenu = gapIndex !== undefined && !thread;
   const attempts = hist.map((h, i) => (
     <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>
   ));
@@ -115,10 +117,12 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
     {attempts.length ? (gapMenu ? <span className="tk-attempts">{attempts}</span> : attempts)
       : <span className="muted">{t("tk.noTries")}</span>}
   </>;
-  if (discussion && comment) return <HomeworkThread taskId={tid} row={k} legacy={notes[k]} {...comment}
+  if (thread && comment) return <HomeworkThread flag={flag} index={gapIndex} taskId={tid} row={k} legacy={notes[k]} {...comment}
     attempts={{ dots: dots.map(({ ok }) => ok), history: <div className="hw-attempt-history">{history}</div> }} />;
   // ученик видит свои точки, если уже отвечал или учитель оставил комментарий
   if (student && !hist.length && !note) return null;
+  if (option !== undefined && !note && (!flag || (!wrong && !flag.marked))) return null;
+  const title = option === undefined ? t("tk.tries") : (lang === "en" ? "Option " : "Вариант ") + String.fromCharCode(65 + option);
   return (
     <span ref={box} className={gapMenu ? "tk-tries tk-gap-menu" : "tk-tries"} onKeyDown={e => {
       if (open && e.key === "Escape") {
@@ -128,26 +132,26 @@ function Tries({ hist = [], answer, tid, k, noKey, comment, gapIndex }: {
       }
     }}>
       <button type="button" className={`tk-tries-dots ${note ? "noted" : ""}`} aria-expanded={open}
-        data-difficulty={flag ? gapIndex : undefined} data-marked={flag?.marked} aria-invalid={flag?.failed}
-        aria-label={flag?.marked ? t("tk.tries") + " · " + (lang === "en" ? "Difficulty marked" : "Отмечено затруднение") : t("tk.tries")} title={t("tk.tries")} onClick={() => setOpen(!open)}>
-        {[0, 1, 2].map((i) => <i key={i} className={dots[i] ? (dots[i].ok ? "ok" : "bad") : ""} />)}
+        data-option={option} data-difficulty={flag ? gapIndex : undefined} data-marked={flag?.marked} aria-invalid={flag?.failed}
+        aria-label={flag?.marked ? title + " · " + (lang === "en" ? "Difficulty marked" : "Отмечено затруднение") : title} title={title} onClick={() => setOpen(!open)}>
+        {option !== undefined ? <i className={wrong ? "bad" : ""} /> : [0, 1, 2].map((i) => <i key={i} className={dots[i] ? (dots[i].ok ? "ok" : "bad") : ""} />)}
         {flag?.marked && <svg className="tk-flag-badge" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" stroke="currentColor" strokeWidth="1.6">
           <path d="M4 18V3q3-2 6 0t6 0v9q-3 2-6 0t-6 0" /></svg>}
       </button>
       {open && (
         <span className="tk-tries-pop on" style={{ position: "fixed" }}>
-          {gapMenu && !student && <b>{t("tk.tries")}</b>}
-          {history}
-          {!discussion && (student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
+          {gapMenu && !student && <b>{title}</b>}
+          {option === undefined && history}
+          {!thread && (student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
             {flag && <button type="button" className="tk-comment-toggle" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-              {lang === "en" ? "Comment" : "Комментарий"} <span aria-hidden="true">{editing ? "⌃" : "⌄"}</span>
+              {note ? (lang === "en" ? "Edit comment" : "Изменить комментарий") : (lang === "en" ? "Add comment" : "Добавить комментарий")} <span aria-hidden="true">{editing ? "⌃" : "⌄"}</span>
             </button>}
             {flag && !editing ? note && <span className="tk-gnote-txt">{note}</span> : <>
               <textarea autoFocus={!!flag} className="tk-tries-note" rows={2} value={draft} placeholder={t("tk.notePh")} aria-label={t("tk.notePh")}
                 onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
               <span className="small muted">{t("tk.noteHint")}</span>
             </>}
-            {flag?.control}
+            {(option === undefined || wrong || flag?.marked) && flag?.control}
           </>)}
         </span>
       )}
@@ -469,7 +473,7 @@ function Errors({ task }: { task: TaskData }) {
           if (!visible(i)) return null;
           return (
           <li key={i}>
-            <DifficultySlot index={i} /><Num i={i} o={o} />
+            {!found[i] && <DifficultySlot index={i} />}<Num i={i} o={o} />
             <div className="min-w-0">
               {l.map((s, si) => {
                 if (s.t === "text")
@@ -489,11 +493,12 @@ function Errors({ task }: { task: TaskData }) {
                     </span>
                     {ck.reveal(String(i)) && m === "bad" && <span className="tk-ans">{s.answers[0]}</span>}
                     {/* точки попыток: сколько раз ученик исправлял и верно ли — как в остальных заданиях */}
-                    <Tries hist={ck.hist[String(i)]} answer={s.answers.join(" / ")} tid={task.id} k={String(i)} />
+                    <Tries gapIndex={i} hist={ck.hist[String(i)]} answer={s.answers.join(" / ")} tid={task.id} k={String(i)}
+                      comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !!fix[i]?.trim() }} />
                   </span>
                 );
               })}
-              <AnswerDiscussion taskId={task.id} row={String(i)} value={fix[i]} />
+              {!found[i] && <AnswerDiscussion taskId={task.id} row={String(i)} value={fix[i]} />}
             </div>
           </li>
           );
@@ -664,6 +669,7 @@ function Test({ task }: { task: TaskData }) {
   const ck = useChecker(o, task.id);
   const [ans, setAns] = useSlot<Record<number, number[]>>(task.id, "ans", {});
   const keyT = useKey();
+  const { pass, notes, feedback } = useTestFeedback(task.id);
   const locked = !ck.instant && ck.checked;
   const revealCorrect = locked && !o.noreveal;
   const questions = p.kind === "test" ? p.qs : [];
@@ -677,17 +683,27 @@ function Test({ task }: { task: TaskData }) {
       {p.qs.map((q, qi) => {
         if (!visible(qi)) return null;
         const multi = q.correct.length > 1 || o.multi;
+        const questionFlag = feedback?.(qi);
+        const marked = q.options.map((_, oi) => feedback?.(qi, true, oi).marked);
+        const hasOption = marked.some(Boolean) || (ck.checked && ans[qi]?.some(oi => !q.correct.includes(oi)));
         return (
           <div key={qi} data-hw-item={qi + 1}>
-            <div className={`mb-2 font-semibold${locked && !ok(qi) ? " text-bad" : ""}`}><DifficultySlot index={qi} /><Num i={qi} o={o} /> <Inl text={q.q} /></div>
+            <div className={`mb-2 font-semibold${locked && !ok(qi) ? " text-bad" : ""}`}>{(!hasOption || questionFlag?.marked) && questionFlag?.control}<Num i={qi} o={o} /> <Inl text={q.q} /></div>
             <div className="flex flex-col gap-1.5">
               {q.options.map((op, oi) => {
                 const sel = (ans[qi] ?? []).includes(oi);
                 const m: Mark = (ck.checked || (revisionMatch(qi, ans[qi]) && ok(qi))) && sel ? (q.correct.includes(oi) ? "ok" : "bad") : revealCorrect && q.correct.includes(oi) ? "ok" : undefined;
+                const noteKey = `test:${pass}:${qi}:${oi}`;
+                const wrong = sel && m === "bad";
                 return (
-                  <TaskChoiceOption key={oi} text={op} index={oi} name={`${task.id}-${qi}`} checked={sel} mark={m}
+                  <div className="tk-option-row" key={oi}>
+                    <TaskChoiceOption text={op} index={oi} name={`${task.id}-${qi}`} checked={sel} mark={m}
                     right={q.correct.includes(oi)} showKey={keyT} multi={multi} disabled={locked}
                     onChange={() => { if (locked) return; setAns((a) => ({ ...a, [qi]: multi ? (sel ? (a[qi] ?? []).filter((x) => x !== oi) : [...(a[qi] ?? []), oi]) : [oi] })); if (ck.instant) ck.bump(String(qi)); }} />
+                    {((feedback && wrong) || marked[oi] || notes?.[noteKey]) &&
+                      <Tries key={pass} tid={task.id} k={noteKey} option={oi}
+                        gapIndex={qi} wrong={wrong} answer="" noKey />}
+                  </div>
                 );
               })}
             </div>
@@ -1047,8 +1063,8 @@ function Arrow({ task }: { task: TaskData }) {
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? (matched && revisionMatch(i, val[i]) ? "ok" : "")}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
             onBlur={(v) => { if (ck.instant && v) { ck.bump(String(i)); ck.record(String(i), v, same(v, it.answers)); } }} label={`answer ${i + 1}`} />
-          {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
-            comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
+          <Tries gapIndex={i} hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
+            comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !!val[i]?.trim() }} />
         </span>;
         const reference = countedAlternative && it.answers.length > 0
           ? <div className="hw-key-slot"><b>{t("tk.keyAnswer")}</b><span>{it.answers.join(" / ")}</span></div>
@@ -1058,7 +1074,7 @@ function Arrow({ task }: { task: TaskData }) {
           ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
         return (
           <div key={i}>
-            <div className="mb-1.5"><DifficultySlot index={i} /><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
+            <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
             {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} keyText={it.answers.join(" / ")} matched={matched} approved={approved}
               manuallyAccepted={manual} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
