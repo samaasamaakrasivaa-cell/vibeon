@@ -59,3 +59,11 @@ const bilingual=html("wordset",'@wordset/v1 {"translation":true,"definition":tru
 assert.match(bilingual,/to take part<\/div><div>присоединиться/);
 assert.match(bilingual,/Join us\.<\/i><\/div><div><i>We join in\./);
 assert.doesNotMatch(bilingual,/@wordset/);
+
+for (const type of ["freecolumns", "freerank"] as const) {
+  const content = (type === "freecolumns" ? "Keep\nDitch\n---\n" : "") + "One, two\nThree";
+  const printed = html(type, content, { teacherKey: "PRIVATE" }, true);
+  assert.match(printed, /One, two/);
+  assert.match(printed, /Three/);
+  assert.doesNotMatch(printed, /PRIVATE|---/);
+}

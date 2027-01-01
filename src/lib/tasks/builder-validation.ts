@@ -1,3 +1,4 @@
+import { freeColumns, rankItems } from "./free-columns";
 import { TYPES, isType, type TaskOptions, type TaskType } from "./catalog";
 import { invalidErrorLine } from "./homework-shape";
 import { norm, parse, splitTestContent } from "./parse";
@@ -37,6 +38,8 @@ export function testQuestionsNeedingKeys(content: string) {
 /** Validate authored material, without changing historical parser semantics for persisted tasks. */
 export function builderKeyIsValid(type: TaskType, content: string): boolean {
   if (content.includes(EXERCISE_UNREADABLE)) return false;
+  if (type === "freerank") { const n = rankItems(content).length; return n >= 2 && n <= 1000; }
+  if (type === "freecolumns") return !!freeColumns(content);
   if (!TYPES[type].checkable) return true;
   if (!content.trim()) return false;
   const parsed = parse(type, content);
@@ -78,6 +81,8 @@ export function validateBuilderTask(type: string, value: unknown, _options?: Tas
     return err("Для каждой строки заполните слово и хотя бы одно включённое значение. Проверьте примеры.", "Enter a word and at least one visible meaning per row. Check examples.");
   const content = type === "test" ? normalizeJsonTest(value) : value;
   if (!builderKeyIsValid(type, content)) {
+    if (type === "freerank") return err("Введите от 2 до 1000 вариантов.", "Enter 2 to 1000 options.");
+    if (type === "freecolumns") return err("Укажите неповторяющиеся названия колонок. Разделитель --- зарезервирован. До 1000 вариантов.", "Use unique column names and one --- separator. Up to 1000 suggestions.");
     const missing = type === "test" ? testQuestionsNeedingKeys(content) : [];
     if (missing.length) {
       const numbers = missing.slice(0, 20).join(", ");

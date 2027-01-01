@@ -1,3 +1,4 @@
+import { isFreeSort } from "@/lib/tasks/free-columns";
 import { aiDialogue, hasTurn, homeworkDefect, requiredHighlight } from "./tasks/homework-shape";
 import { arrowCheck, buttonHomework, checkedHomework } from "./homework-self-check";
 import { parse } from "./tasks/parse";
@@ -39,6 +40,7 @@ export function canReviewHomeworkTask(type: string, options?: unknown) {
 }
 
 export function countsAsAutoCheckedHomework(type: string, status: string | undefined, hasReview: boolean, options?: unknown) {
+  if (isFreeSort(type)) return false;
   if (TYPES[type as TaskType]?.teacherCheck || imageAnswerOn({ type, options }) || materialWriting({ type, options })) return false;
   return !canReviewHomeworkTask(type, options) || (status === "AUTO_CHECKED" && !hasReview);
 }

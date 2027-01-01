@@ -19,6 +19,9 @@ import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
 import { HomeworkInstantReward, rewardFromCheck, useHomeworkReward } from "../class/HomeworkReward";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
+import { isFreeSort } from "@/lib/tasks/free-columns";
+import { FreeRank } from "./FreeRank";
+import { FreeColumns } from "./FreeColumns";
 import { WordSetCard } from "./WordSetCard";
 import { useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
@@ -1527,6 +1530,8 @@ function TaskContent({ task, teacherPreview }: { task: TaskData; teacherPreview?
     case "test": return <Test key={task.content} task={task} />;
     case "tf": return <TF key={task.content} task={task} />;
     case "pairs": return <Pairs key={task.content} task={task} />;
+    case "freerank": return <FreeRank key={task.content} task={task} />;
+    case "freecolumns": return <FreeColumns key={task.content} task={task} />;
     case "columns": return <Sort key={task.content} task={task} />;
     case "picture": return <Sort key={task.content + (o.pics ?? []).join()} task={task} pictures />;
     case "sentence": return <Build key={task.content} task={task} />;
@@ -1715,7 +1720,7 @@ function TeacherKey({ task, studentPreview }: { task: TaskData; studentPreview?:
   const [open, setOpen] = useState(false);
   const role = useTaskRole();
   const k = task.options.teacherKey?.trim();
-  if (!k || role === "student" || studentPreview) return null;
+  if (!k || isFreeSort(task.type) || role === "student" || studentPreview) return null;
   return (
     <div className="tk-tkey">
       <button type="button" className="tk-tkey-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}><Icon name={open ? "eyeoff" : "eye"} size="sm" />{open ? t("tk.keyHide") : t("tk.keyShow")}</button>

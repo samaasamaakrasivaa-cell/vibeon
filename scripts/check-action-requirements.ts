@@ -20,7 +20,7 @@ function classify(task: Task, payload = {}, context = {}) {
 // Expected modes on an unstarted task: M no microphone, Q quiet, W written, S short.
 const matrix: Record<TaskType, string> = {
   image: "", video: "", audio: "", text: "", wordset: "", vocab: "", info: "", note: "", link: "", divider: "",
-  gap: "MQWS", drag: "MQ", dropdown: "MQS", test: "MQS", tf: "MQS", pairs: "MQ", columns: "MQ",
+  gap: "MQWS", drag: "MQ", dropdown: "MQS", test: "MQS", tf: "MQS", pairs: "MQ", columns: "MQ", freecolumns: "MQW", freerank: "MQ",
   picture: "MQ", sentence: "MQ", textorder: "MQ", letters: "MQ", essay: "MQW", open: "MQW",
   record: "", speak: "", errors: "MQWS", mark: "MQ", transform: "MQWS", translate: "MQWS",
   dictation: "M", crossword: "MQW",

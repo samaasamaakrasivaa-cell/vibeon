@@ -2,7 +2,7 @@
 
 export type TaskType =
   | "image" | "video" | "audio" | "text" | "wordset" | "vocab" | "info" | "note" | "link" | "divider"
-  | "gap" | "drag" | "dropdown" | "test" | "tf" | "pairs" | "columns" | "picture"
+  | "gap" | "drag" | "dropdown" | "test" | "tf" | "pairs" | "freerank" | "freecolumns" | "columns" | "picture"
   | "sentence" | "textorder" | "letters" | "essay" | "open" | "record" | "speak"
   | "errors" | "mark" | "transform" | "translate" | "dictation" | "crossword";
 
@@ -34,9 +34,11 @@ export const TYPES: Record<TaskType, Def> = {
   test: { g: "choice", en: "Test", ru: "Тест", checkable: true },
   tf: { g: "choice", en: "True / False", ru: "Истина / ложь", checkable: true },
   pairs: { g: "match", en: "Match pairs", ru: "Сопоставить пары", checkable: true },
+  freecolumns: { g: "match", en: "Free sorting", ru: "Свободная сортировка" },
   columns: { g: "match", en: "Sort into columns", ru: "Распределить по колонкам", checkable: true },
   picture: { g: "match", en: "Word to picture", ru: "Слово к картинке", checkable: true },
   sentence: { g: "order", en: "Sentence from words", ru: "Предложение из слов", checkable: true },
+  freerank: { g: "order", en: "Free ranking", ru: "Свободное ранжирование" },
   textorder: { g: "order", en: "Put the text in order", ru: "Текст по порядку", checkable: true },
   letters: { g: "order", en: "Word from letters", ru: "Слово из букв", checkable: true },
   essay: { g: "prod", en: "Essay", ru: "Сочинение", teacherCheck: true },
@@ -80,6 +82,8 @@ export const PRESET: Record<TaskType, string[]> = {
   test: ["Choose the correct answer.", "Choose all correct answers."],
   tf: ["True, false or not stated?", "Read and decide: true or false?", "Are the sentences true or false?"],
   pairs: ["Match the words to their definitions.", "Match the halves of the sentences.", "Match the questions to the answers."],
+  freerank: ["Rank these excuses from most to least convincing."],
+  freecolumns: ["Sort the ideas into columns and explain your choices."],
   columns: ["Sort the words into groups.", "Put the words in the right column."],
   picture: ["Match the words to the pictures.", "Write the word under each picture."],
   sentence: ["Put the words in the correct order.", "Make sentences."],
@@ -105,6 +109,8 @@ export const HOWTO: Partial<Record<TaskType, [string, string]>> = {
   dropdown: ["Put all options in one pair of brackets, split by /, and mark the right one with *: It’s fine to [make* / do / take] mistakes.", "Все варианты — в одних скобках через /, верный отметьте звёздочкой *: It’s fine to [make* / do / take] mistakes."],
   tf: ["Write a statement, a dash and T (true), F (false) or NS (not stated): Perfectionism can stop people — T", "Утверждение, тире и T (верно), F (неверно) или NS (не сказано): Perfectionism can stop people — T"],
   pairs: ["One pair per line, with a dash between: outcome — the result", "Одна пара на строку, через тире: outcome — the result"],
+  freerank: ["One option per line, at least two. Personal ranking, no answer key.", "Каждый вариант на новой строке. От двух вариантов, без ключа."],
+  freecolumns: ["Column names, one per line, then --- on its own line, then optional suggestions, one per line. No key.", "Названия колонок по одному на строке, затем --- на отдельной строке, затем варианты по одному на строке. Без ключа."],
   columns: ["Column name, colon, then words with commas: Nouns: cat, house", "Название колонки, двоеточие и слова через запятую: Nouns: cat, house"],
   picture: ["One word per line, then add a picture for each word below.", "Одно слово на строку, затем ниже добавьте к каждому картинку."],
   sentence: ["Write correct sentences, one per line. The student gets the words mixed up. Glue words that go together with _: look_after.", "Пишите правильные предложения, по одному на строку. Ученик получит слова вперемешку. Слова, которые идут вместе, склейте через _: look_after."],
@@ -136,6 +142,8 @@ export const HELP: Partial<Record<TaskType, [string, string]>> = {
   dropdown: ["[right* / wrong / wrong]", "[верный* / неверный / неверный]"],
   tf: ["statement — T / F / NS", "утверждение — T / F / NS"],
   pairs: ["left — right", "левое — правое"],
+  freerank: ["Personal ranking", "Личный порядок"],
+  freecolumns: ["Discussion without a key", "Обсуждение без ключа"],
   columns: ["Column: word, word", "Колонка: слово, слово"],
   picture: ["one word per line", "одно слово на строку"],
   sentence: ["one sentence per line", "одно предложение на строку"],
@@ -162,6 +170,8 @@ export const SAMPLE: Partial<Record<TaskType, string>> = {
   dropdown: "It’s fine to [make* / do / take] mistakes.\nYou can [start* / begin* / finish] small.",
   tf: "Perfectionism can stop people from starting. — T\nThe author says you should wait for the right moment. — F\nMost people become perfectionists at school. — NS",
   pairs: "hold back — stop someone from doing something\ngive it a go — try something\noutcome — the result of something",
+  freerank: "I need my phone for work.\nMy friends expect instant replies.\nI use it to relax.\nI might miss an emergency.\nI learn things online.\nEveryone else does it.",
+  freecolumns: "Keep\nDitch\nIt depends\n---\nChecking work email at night\nTaking a walk at lunchtime",
   columns: "Positive: proud, confident, relaxed\nNegative: worried, stressed, afraid",
   sentence: "I have never felt so relaxed\nShe has been working here for two years",
   textorder: "First, she makes a cup of tea.\nThen she reads an English book.\nAfter that, she listens to music.",

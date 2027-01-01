@@ -1,5 +1,6 @@
 // Задание для печати (PDF): без интерактива; с ключами — ответы под заданием.
 import { materialAnswerOn } from "@/lib/tasks/image-answer";
+import { isFreeSort, rankItems, freeColumns } from "@/lib/tasks/free-columns";
 import React from "react";
 import { buildCrossword, fmtTime, parse, shuffle } from "@/lib/tasks/parse";
 import type { TaskData } from "./TaskView";
@@ -112,7 +113,12 @@ export function PrintTask({ task, n, keys }: { task: TaskData; n: number; keys: 
       body = <table className="pwords"><tbody>{p.items.map((w, i) => <tr key={i}><td><b>{w.word}</b></td><td>{w.definition && <div>{w.definition}</div>}<div>{w.tr}</div></td><td>{w.ex.split("\n").map((x,j)=><div key={j}><i>{x}</i></div>)}</td></tr>)}</tbody></table>;
       break;
     default:
-      if (task.type === "image") body = <PrintImages images={o.images ?? []} answer={o.answer} />;
+      if (task.type === "freerank") body = <div>{rankItems(task.content).map((item, i) => <p key={i}>{line(4)} {item}</p>)}</div>;
+      else if (task.type === "freecolumns") {
+        const layout = freeColumns(task.content);
+        body = layout && <><div className="pbox">{layout.items.join(" · ")}</div>
+          {layout.names.map(name => <p key={name}><b>{name}</b> {line(32)}</p>)}</>;
+      } else if (task.type === "image") body = <PrintImages images={o.images ?? []} answer={o.answer} />;
       else if (task.type === "video" || task.type === "audio") body = <>
         <p className="pmedia-source">{o.src}</p>
         {task.type === "video" && (o.clipStart !== undefined || o.clipEnd !== undefined) && <p>{fmtTime(o.clipStart ?? 0)}{o.clipEnd !== undefined && ` – ${fmtTime(o.clipEnd)}`}</p>}
@@ -132,7 +138,7 @@ export function PrintTask({ task, n, keys }: { task: TaskData; n: number; keys: 
       {body}
       {materialAnswerOn(task) && Array.from({ length: 6 }, (_, i) => <div key={i}>{line(60)}</div>)}
       {keys && answers.filter(Boolean).length > 0 && <div className="pkey"><b>Key:</b> {answers.filter(Boolean).join("; ")}</div>}
-      {keys && o.teacherKey && <div className="pkey" style={{ whiteSpace: "pre-line" }}><b>Key:</b> {o.teacherKey}</div>}
+      {keys && !isFreeSort(task.type) && o.teacherKey && <div className="pkey" style={{ whiteSpace: "pre-line" }}><b>Key:</b> {o.teacherKey}</div>}
     </section>
   );
 }

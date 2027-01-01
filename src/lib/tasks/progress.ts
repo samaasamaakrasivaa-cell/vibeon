@@ -1,5 +1,6 @@
 // «Дорожка» выполнения задания: по пункту на вопрос/пропуск/строку — верно, ошибка, ещё не сделано, сделано (без автопроверки).
 // Считается по ответу ученика так же, как проверяют сами задания (TaskView), — для учителя в групповом уроке.
+import { rankItems, validRanking, freeColumns, validPlacement, emptyPlacement } from "./free-columns";
 import { materialWriting } from "@/lib/tasks/image-answer";
 import { hasHighlight, requiredHighlight } from "./homework-shape";
 import type { TaskOptions, TaskType } from "./catalog";
@@ -24,6 +25,17 @@ export function hadWrongTry(task: { type: string }, a: P | undefined): boolean {
 
 /** null — у задания нет ответа ученика. До проверки ответы — «сделано», без верно/ошибка: ученик ещё может передумать. */
 export function progressOf(task: { id: string; type: TaskType; content: string; options: TaskOptions }, a: P | undefined): Step[] | null {
+  if (task.type === "freerank") {
+    const order = a?.place;
+    const hasOrder = validRanking(rankItems(task.content).length, order);
+    return [hasOrder ? "done" : "todo", hasOrder && order.finished ? "done" : "todo"];
+  }
+  if (task.type === "freecolumns") {
+    const layout = freeColumns(task.content);
+    if (!layout) return null;
+    const p = validPlacement(layout, a?.place) ? a.place : emptyPlacement(layout);
+    return [...p.targets.map<Step>(to => to < 0 ? "todo" : "done"), p.finished ? "done" : "todo"];
+  }
   if (materialWriting(task)) {
     const steps: Step[] = [];
     if (requiredHighlight(task)) steps.push(hasHighlight(a?.sel) ? "done" : "todo");

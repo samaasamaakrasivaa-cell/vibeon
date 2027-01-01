@@ -1,4 +1,5 @@
 "use client";
+import { isFreeSort } from "@/lib/tasks/free-columns";
 import { ClassInvite, hint } from "./ClassInvite";
 import type { Invitation, Receipt } from "@/lib/class/delivery";
 import { useCardRemoval } from "../builder/useCardRemoval";
@@ -1486,15 +1487,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const exercise = d.tasks.find(task => task.id === taskId);
     const taskRevision = builderRevision(exercise?.options);
     const test = buttonTest(exercise) && ["ans", "checked"].includes(key);
-    const testRound = test ? testRoundToken(answersRef.current[sid]?.[taskId]) : undefined;
+    const sorting = isFreeSort(exercise?.type) && key === "place";
+    const testRound = test || sorting ? testRoundToken(answersRef.current[sid]?.[taskId]) : undefined;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value, ...(meta?.testAnswers ? { ans: meta.testAnswers } : {}) } } }; });
-    const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix" || key === "rec" || key.startsWith("wordExample:"));
+    const text = !teacher && (sorting || key === "val" || key === "text" || key === "cell" || key === "fix" || key === "rec" || key.startsWith("wordExample:"));
     const queueKey = teacher ? sid + taskId + key : JSON.stringify([d.id, sid, taskId, key]);
     const assigned = !teacher && !d.preview && d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, d.homework));
     const generation = generationFor(taskId, sid);
     const capturedScope = latestAnswerScope.current(taskId, sid);
     const versionKey = JSON.stringify([d.id, sid, taskId, key, generation, (answersRef.current[sid]?.[taskId]?.rounds as unknown[])?.length ?? 0, taskRevision]);
-    const guard = assigned && text && !key.startsWith("wordExample:");
+    const guard = (assigned || sorting) && text && !key.startsWith("wordExample:");
     if (guard && !acknowledged.current.has(versionKey))
       acknowledged.current.set(versionKey, answersRef.current[sid]?.[taskId]?.[key] ?? null);
     // Capture at edit time. A delayed autosave must never borrow a later opening.
@@ -1521,7 +1523,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       return result;
     };
     const write = async (keepalive: boolean) => {
-      if (!test || keepalive) return attemptWrite(keepalive);
+      if ((!test && !sorting) || keepalive) return attemptWrite(keepalive);
       // A check must follow already-fired selection writes, even when requests
       // travel at different speeds. Its snapshot also makes the check atomic.
       const scope = JSON.stringify([d.id, sid, taskId, generation, testRound, taskRevision]);
@@ -1568,7 +1570,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         draft.retryAfter = performance.now() + 2_000;
         const result = await write(keepalive);
-        if ((result.ok || test && result.testResult || result.error === "stale task") && pendingStudentText.current.get(queueKey) === draft) pendingStudentText.current.delete(queueKey);
+        if (sorting && result.error === "stale field") router.refresh();
+        if ((result.ok || test && result.testResult || result.error === "stale task" || sorting && result.error === "stale field") && pendingStudentText.current.get(queueKey) === draft) pendingStudentText.current.delete(queueKey);
       } };
       pendingStudentText.current.set(queueKey, draft);
       queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, draft.write);
@@ -1935,7 +1938,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const retryAnswer = async (task: CTask, sid: string, who?: string) => {
     const before = answersRef.current[sid]?.[task.id];
     const isTest = buttonTest(task);
-    const testRound = isTest ? testRoundToken(before) : undefined;
+    const testRound = isTest || isFreeSort(task.type) ? testRoundToken(before) : undefined;
     const scope = latestAnswerScope.current(task.id, sid);
     const result = await (teacher ? rawSend : send)("retry", { taskId: task.id, ...(who ? { studentId: who } : {}),
       testRound, taskRevision: builderRevision(task.options), generation: scope?.generation ?? 0 });
@@ -4077,7 +4080,7 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
 function StudentChips({ task, members, ansBy, sel, online, onPick }: { task: CTask; members: NonNullable<ClassData["group"]>["members"]; ansBy: Record<string, Answers>; sel: string | null; online: string[]; onPick: (sid: string) => void }) {
   const { t } = useT();
   const rows = members.map((m) => ({ m, steps: progressOf(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined) }));
-  if (task.type === "wordset") return (
+  if (task.type === "wordset" || isFreeSort(task.type)) return (
     <span className="schips" role="group" aria-label={t("grp.answersOf")}>
       {members.map(member => <button key={member.sid} type="button" className={`schip ${sel === member.sid ? "on" : ""}`}
         aria-pressed={sel === member.sid} onClick={() => { if (sel !== member.sid) onPick(member.sid); }}>{member.name}</button>)}

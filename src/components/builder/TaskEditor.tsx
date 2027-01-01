@@ -13,6 +13,8 @@ import { CheckpointMultipleChoicePreview } from "@/components/checkpoints/Checkp
 import { wordSetExampleFields } from "@/lib/tasks/parse";
 import wordSetStyles from "./WordSetEditor.module.css";
 import { WordSetEditor } from "./WordSetEditor";
+import { cleanOpts } from "@/lib/tasks/import-json";
+import { isFreeSort, columnLists } from "@/lib/tasks/free-columns";
 import { prefix } from "@/lib/tasks/wordset";
 import { WordSetEditorContext } from "../tasks/WordSetCard";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
@@ -90,6 +92,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  const lists = columnLists(type === "freecolumns" ? task.content : "");
   const structured = type==="wordset" && !checkpoint && task.content.startsWith(prefix);
   const exampleFields = !structured && type === "wordset" && asTeacher && !checkpoint ? wordSetExampleFields(task.content) : null;
   const editExample = exampleFields && ((index: number) => {
@@ -114,6 +117,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     const opts: TaskOptions = Object.fromEntries(KEEP_OPTS.filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as TaskOptions;
     if (type === "note" && to !== "note") delete opts.teacherOnly;
     if (to === "note") opts.teacherOnly = true;
+    if (isFreeSort(to)) delete opts.teacherKey;
     if (to === "drag") opts.mode = "drag";
     if (!keep && task.content.trim() && !confirm(t("bld.retypeLose"))) return;
     setTask((x) => ({ ...x, type: to, content: keep ? x.content : "", options: opts }));
@@ -322,6 +326,28 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
 
           {type==="wordset" && !checkpoint && <WordSetEditor title={task.title} options={task.options} working={busy=>setAi(busy?"examples":null)} en={lang==="en"} value={task.content} fresh={initial.id==="new"}
             update={content=>setTask(current=>current.type==="wordset" && current.content===task.content?{...current,content}:current)} />}
+          {type === "freecolumns" && <>
+            <p className="small">{lang === "ru" ? "Без ключа и оценок. По одной строке на пункт. Ученик может добавить свои идеи." : "No key or grades. One entry per line. Students can add their own ideas."}</p>
+            <label>{lang === "ru" ? "Названия колонок" : "Column names"}
+              <textarea className="tedta" placeholder={"Keep\nDitch\nIt depends"} value={lists.names}
+                onChange={e => setTask({ ...task, content: e.target.value + "\n---\n" + lists.items })} /></label>
+            <label>{lang === "ru" ? "Предложенные варианты" : "Suggested ideas"}
+              <textarea className="tedta" value={lists.items}
+                onChange={e => setTask({ ...task, content: lists.names + "\n---\n" + e.target.value })} /></label>
+          </>}
+          {type === "freerank" && <label>{lang === "ru" ? "Варианты по одному на строке · без ключа" : "One option per line · no key"}
+            <textarea className="tedta" value={task.content} placeholder={SAMPLE.freerank}
+              onChange={e => setTask({ ...task, content: e.target.value })} /></label>}
+          {(type === "freecolumns" || type === "freerank") && <>
+            <button type="button" className="btn secondary sm" disabled={invalidKey} onClick={() => {
+              const data = { type, title: task.title, content: task.content, options: cleanOpts(o, type) };
+              const link = document.createElement("a");
+              link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+              link.download = type + ".json";
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            }}>{lang === "ru" ? "Скачать задание JSON" : "Download exercise JSON"}</button>
+          </>}
           {!structured && CONTENT_TYPES.includes(type) && (
             <div className="field mt-4">
               <span className="flabel">{t("bld.content")}</span>
@@ -479,7 +505,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
               <textarea id="te-hg" className="textarea" rows={3} value={o.help?.grammar ?? ""} onChange={(e) => setO({ help: { ...o.help, grammar: e.target.value } })} placeholder={"I'd rather + infinitive\nIf I were you, I'd…"} />
             </details>
           )}
-          {type !== "divider" && (
+          {type !== "divider" && !isFreeSort(type) && (
             <div className="ted-key mt-4">
               <label className="setting"><span className="small font-semibold"><Icon name="eyeoff" size="sm" /> {t("bld.key")}</span><span className="switch"><input type="checkbox" checked={keyOn} onChange={(e) => { setKeyOn(e.target.checked); if (!e.target.checked) setO({ teacherKey: undefined }); }} /><span /></span></label>
               {keyOn && <>
