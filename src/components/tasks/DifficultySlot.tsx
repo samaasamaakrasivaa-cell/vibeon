@@ -1,10 +1,22 @@
 "use client";
 import { createContext, useContext, type ReactNode } from "react";
+import { testRoundToken } from "@/lib/tasks/test-result";
+import { useTaskAnswer } from "./store";
 
-// Task previews, homework and student views have no provider.
-export const DifficultyContext = createContext<((index: number, menu?: boolean) => {
+// Task previews and student views have no provider.
+export const DifficultyContext = createContext<((index: number, menu?: boolean, option?: number) => {
   control: ReactNode; marked: boolean; failed: boolean;
 }) | null>(null);
+/** Option notes belong to the same saved pass as the selected answers. */
+export function useTestFeedback(taskId: string) {
+  const response = useTaskAnswer(taskId);
+  return {
+    pass: testRoundToken(response),
+    notes: response?.gnotes as Record<string, string> | undefined,
+    feedback: useContext(DifficultyContext),
+  };
+}
+
 export function DifficultySlot({ index }: { index: number }) {
   return useContext(DifficultyContext)?.(index).control ?? null;
 }

@@ -1,3 +1,4 @@
+import { isFreeSort } from "@/lib/tasks/free-columns";
 import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, parse } from "@/lib/tasks/parse";
 import { imageAnswerOn, materialAnswerOn } from "@/lib/tasks/image-answer";
@@ -8,7 +9,7 @@ export type DifficultyAttempt = {
 };
 export type Difficulty = DifficultyAttempt & {
   id: string; at: string; title: string; type: string; index: number;
-  itemId: string; archived?: boolean; topic?: string; topicName?: string; itemTopic?: string;
+  itemId: string; option?: number; whole?: boolean; archived?: boolean; topic?: string; topicName?: string; itemTopic?: string;
 };
 export type DifficultySnapshot = { flags: Difficulty[]; resets: Record<string, string> };
 export const attemptKey = (a: DifficultyAttempt) => JSON.stringify([
@@ -18,6 +19,7 @@ export const attemptKey = (a: DifficultyAttempt) => JSON.stringify([
 // The source order is independent of shuffle, display numbering and filtering.
 // A repeated, identical prompt is distinguished within its revision.
 export function difficultyItems(task: { type: string; content: string; options: unknown }): unknown[] {
+  if (isFreeSort(task.type)) return [task.content];
   const p = parse(task.type as TaskType, task.content);
   if (imageAnswerOn(task)) return (task.options as TaskOptions).images ?? [];
   if (task.type === "text" && (task.options as TaskOptions)?.markable) return [task.content];
@@ -35,4 +37,12 @@ export function difficultyItems(task: { type: string; content: string; options: 
     case "mark": return p.lines;
     default: return [];
   }
+}
+
+// Preserve row identities for old observations. A new whole-task flag has no row topic.
+export const hasFeedbackMenu = (type: string) =>
+  ["gap", "drag", "dropdown", "errors", "transform", "translate", "test"].includes(type);
+
+export function wholeDifficulty(task: { type: string; content: string; options: unknown }) {
+  return !hasFeedbackMenu(task.type) && difficultyItems(task).length > 0;
 }

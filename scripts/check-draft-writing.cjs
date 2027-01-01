@@ -77,13 +77,15 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   assert.equal(before.payload.hwDraft, true);
   assert.equal(before.teacherReview, null);
   assert.deepEqual(await db.homework.findUnique({ where: { id: hw.id } }), hw);
-  const next = "We have a cat.";
-  await s.locator("textarea").first().fill(next);
-  await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "We have a cat.", taskId);
-  assert.equal((await post(teacher, { type: "publish", ...published })).status(), 409);
-  const values = { 0: next, 1: "" };
-  assert.equal((await post(student, { type: "read", values }).then(r => r.json())).fields, null);
-  assert.equal((await answer()).payload.val[0], next);
+  const values = { 0: "We have a cat.", 1: "" };
+  assert.equal(await s.locator("textarea").first().isEditable(), false);
+  const stale = await student.request.post("/api/class/" + lessonId + "/act", {
+    data: { type: "answer", taskId, key: "val", value: values, generation: 0, homework: true },
+  });
+  assert.equal(stale.status(), 409);
+  assert.equal((await post(student, { type: "read", values })).status(), 409);
+  assert.deepEqual((await answer()).payload, before.payload);
+  assert.equal(await db.aiReview.count({ where: { lessonInstanceId: lessonId, taskId, taskType: "lesson_writing" } }), 1);
   const letter = Array(139).fill("word").join(" ");
   await card(student, essay.id).locator("textarea").first().fill(letter);
   await button(card(teacher, essay.id), "Проверить вручную").click();

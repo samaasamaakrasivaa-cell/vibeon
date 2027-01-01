@@ -94,6 +94,29 @@ module.exports = async ({ teacher, student, lessonId }) => {
     assert.equal((await post(student, { type: "publish", ...previous })).status(), 403);
     assert.equal(previous.fields[0].spans[0].replacement, "I have");
     assert.equal(previous.fields[0].spans.length, 1);
+    const act = (page, data) => page.request.post("/api/class/" + lessonId + "/act", {
+      data: { taskId: base.taskId, ...data },
+    });
+    assert.equal(await s.locator("textarea").first().isEditable(), false);
+    assert.equal(await s.locator("textarea").nth(1).isEditable(), true);
+    await s.locator("textarea").nth(1).fill("Next answer");
+    await teacher.waitForFunction(id => document.querySelectorAll("#task-" + id + " textarea")[1]?.value === "Next answer", tasks.open.id);
+    await student.reload();
+    await publishedMark(s).waitFor();
+    for (const page of [student, teacher]) {
+      assert.equal((await act(page, { type: "answer", key: "val", value: { 0: "Forged" } })).status(), 409);
+    }
+    assert.equal((await act(student, { type: "retry" })).status(), 400);
+    const retry = await act(teacher, { type: "retry" });
+    assert.equal(retry.status(), 200);
+    const { retryResult } = await retry.json();
+    assert.deepEqual(retryResult.rounds[0].p.val, { 0: text, 1: "Next answer" });
+    assert.equal((await act(student, { type: "answer", key: "val", value: base.values })).status(), 409);
+    const testRound = "pass:" + retryResult.testPass;
+    assert.equal((await act(student, { type: "answer", key: "val", value: base.values, testRound })).status(), 200);
+    assert.equal((await post(student, { type: "read" }).then(r => r.json())).fields, null);
+    await student.reload();
+    await connected(student);
     await s.locator("textarea").first().fill("We have a cat.");
     await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "We have a cat.", tasks.open.id);
     assert.equal((await post(teacher, { type: "publish", ...previous })).status(), 409);
